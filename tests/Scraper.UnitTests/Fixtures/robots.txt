@@ -1,0 +1,13 @@
+# Example robots.txt
+User-agent: *
+Disallow: /private/
+Disallow: /*.pdf$
+Allow: /private/public-report.html
+Crawl-delay: 2
+
+User-agent: BookScraper
+Disallow: /admin
+Allow: /
+
+User-agent: BadBot
+Disallow: /
