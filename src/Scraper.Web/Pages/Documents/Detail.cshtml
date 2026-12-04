@@ -1,0 +1,128 @@
+@page "/documents/{id:guid}"
+@model Scraper.Web.Pages.Documents.DetailModel
+@using Scraper.Core.Content
+@{
+    var doc = Model.Document!;
+    ViewData["Title"] = Model.ShownTitle;
+}
+
+<p><a href="javascript:history.back()">← Back</a></p>
+
+<article class="card document">
+    <header>
+        <h1>@Model.ShownTitle</h1>
+        <p>
+            <span class="badge">@doc.Site</span>
+            <span class="badge">version @Model.ShownVersion of @doc.Version</span>
+            @if (doc.IsRemoved)
+            {
+                <span class="badge bad">removed from the site</span>
+            }
+        </p>
+        <p>Source: <a href="@doc.Url" rel="noopener noreferrer" target="_blank">@doc.Url</a></p>
+        @if (Model.ShownVersion != doc.Version)
+        {
+            <p class="alert">You are looking at an older version. <a href="/documents/@doc.Id">Show the current version</a>.</p>
+        }
+    </header>
+
+    @if (Model.Error is not null)
+    {
+        <p class="alert error" role="alert">@Model.Error</p>
+    }
+
+    @if (Model.Fields.Count > 0)
+    {
+        <dl class="fields">
+            @foreach (var (name, value) in Model.Fields)
+            {
+                <dt>@name</dt><dd>@value</dd>
+            }
+        </dl>
+    }
+
+    <div class="content">
+        @foreach (var block in Model.Blocks)
+        {
+            switch (block.Type)
+            {
+                case BlockTypes.Heading:
+                    var level = Math.Clamp((block.Level ?? 2) + 1, 2, 6); // h1 is the page title
+                    @Html.Raw($"<h{level}>")@block.Text@Html.Raw($"</h{level}>")
+                    break;
+                case BlockTypes.Paragraph:
+                    <p>@block.Text</p>
+                    break;
+                case BlockTypes.List:
+                    if (block.Ordered == true)
+                    {
+                        <ol>@foreach (var item in block.Items ?? []) { <li>@item</li> }</ol>
+                    }
+                    else
+                    {
+                        <ul>@foreach (var item in block.Items ?? []) { <li>@item</li> }</ul>
+                    }
+                    break;
+                case BlockTypes.Table:
+                    <table>
+                        @if (block.Headers is { Count: > 0 })
+                        {
+                            <thead><tr>@foreach (var h in block.Headers) { <th>@h</th> }</tr></thead>
+                        }
+                        <tbody>
+                            @foreach (var row in block.Rows ?? [])
+                            {
+                                <tr>@foreach (var cell in row) { <td>@cell</td> }</tr>
+                            }
+                        </tbody>
+                    </table>
+                    break;
+            }
+        }
+    </div>
+</article>
+
+<section class="card">
+    <h2>Version history</h2>
+    <table>
+        <thead><tr><th>Version</th><th>Title</th><th>Crawled</th><th>Content hash</th></tr></thead>
+        <tbody>
+        @foreach (var v in Model.Versions)
+        {
+            <tr class="@(v.Version == Model.ShownVersion ? "selected" : "")">
+                <td><a href="/documents/@doc.Id?version=@v.Version">v@(v.Version)</a></td>
+                <td>@v.Title</td>
+                <td>@v.CrawledAt.ToLocalTime().ToString("g")</td>
+                <td><code>@v.ContentHash[..12]…</code></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</section>
+
+<section class="card">
+    <h2>Links on this page (@Model.Links.Count)</h2>
+    @if (Model.Links.Count == 0)
+    {
+        <p class="muted">No links.</p>
+    }
+    else
+    {
+        <ul class="links">
+            @foreach (var link in Model.Links.Take(100))
+            {
+                <li>
+                    @if (link.TargetDocumentId is { } target)
+                    {
+                        <a href="/documents/@target">@(string.IsNullOrEmpty(link.Text) ? link.TargetUrl : link.Text)</a>
+                    }
+                    else
+                    {
+                        <span>@(string.IsNullOrEmpty(link.Text) ? "(no text)" : link.Text)</span>
+                    }
+                    <span class="url">@link.TargetUrl</span>
+                </li>
+            }
+        </ul>
+    }
+</section>

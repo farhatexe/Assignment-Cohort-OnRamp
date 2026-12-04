@@ -13,5 +13,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/Scraper.IntegrationTests/Scraper.IntegrationTests.csproj" />
     <Project Path="tests/Scraper.UnitTests/Scraper.UnitTests.csproj" />
+    <Project Path="tests/Scraper.WebTests/Scraper.WebTests.csproj" />
   </Folder>
 </Solution>

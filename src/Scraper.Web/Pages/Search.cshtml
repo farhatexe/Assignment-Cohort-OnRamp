@@ -1,0 +1,60 @@
+@page "/search"
+@model SearchModel
+@{
+    ViewData["Title"] = "Search";
+}
+
+<h1>Search</h1>
+
+<form method="get" class="inline search">
+    <input name="q" value="@Model.Q" placeholder="Keywords, e.g. poetry or &quot;light in the attic&quot;" aria-label="Keywords" autofocus />
+    <select name="site" aria-label="Site">
+        <option value="">All sites</option>
+        @foreach (var site in Model.Sites)
+        {
+            <option value="@site.Key" selected="@(site.Key == Model.Site)">@site.Name</option>
+        }
+    </select>
+    <button type="submit">Search</button>
+</form>
+
+@if (Model.Error is not null)
+{
+    <p class="alert error" role="alert">@Model.Error</p>
+}
+else if (Model.Result is null)
+{
+    <p class="muted">Type a few words to search all crawled documents.</p>
+}
+else if (Model.Result.Total == 0)
+{
+    <p class="muted">No documents match “@Model.Q”.</p>
+}
+else
+{
+    <p class="muted">@Model.Result.Total result(s)</p>
+    <ol class="results" start="@((Model.Result.Page - 1) * Model.Result.PageSize + 1)">
+        @foreach (var hit in Model.Result.Items)
+        {
+            <li>
+                <a class="title" href="/documents/@hit.DocumentId">@hit.Title</a>
+                <span class="badge">@hit.SiteKey</span>
+                <div class="url">@hit.Url</div>
+                @* The API returns the snippet already HTML-encoded, with only <mark> tags added. *@
+                <p class="snippet">@Html.Raw(hit.SnippetHtml)</p>
+            </li>
+        }
+    </ol>
+
+    <nav class="pager">
+        @if (Model.Result.Page > 1)
+        {
+            <a href="?q=@Uri.EscapeDataString(Model.Q!)&site=@Model.Site&p=@(Model.Result.Page - 1)">← Previous</a>
+        }
+        <span>Page @Model.Result.Page of @Model.Result.Pages</span>
+        @if (Model.Result.Page < Model.Result.Pages)
+        {
+            <a href="?q=@Uri.EscapeDataString(Model.Q!)&site=@Model.Site&p=@(Model.Result.Page + 1)">Next →</a>
+        }
+    </nav>
+}

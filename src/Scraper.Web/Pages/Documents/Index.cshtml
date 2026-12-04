@@ -1,0 +1,57 @@
+@page "/documents"
+@model Scraper.Web.Pages.Documents.IndexModel
+@{
+    ViewData["Title"] = "Documents";
+}
+
+<h1>Documents</h1>
+
+<form method="get" class="inline">
+    <select name="site" aria-label="Site" onchange="this.form.submit()">
+        <option value="">All sites</option>
+        @foreach (var site in Model.Sites)
+        {
+            <option value="@site.Key" selected="@(site.Key == Model.Site)">@site.Name</option>
+        }
+    </select>
+    <noscript><button type="submit">Filter</button></noscript>
+</form>
+
+@if (Model.Error is not null)
+{
+    <p class="alert error" role="alert">@Model.Error</p>
+}
+else if (Model.Documents is null || Model.Documents.Total == 0)
+{
+    <p class="muted">No documents yet. Run a crawl from the dashboard.</p>
+}
+else
+{
+    <p class="muted">@Model.Documents.Total document(s)</p>
+    <table>
+        <thead><tr><th>Title</th><th>Site</th><th>Version</th><th>Crawled</th></tr></thead>
+        <tbody>
+        @foreach (var d in Model.Documents.Items)
+        {
+            <tr>
+                <td><a href="/documents/@d.Id">@d.Title</a><div class="url">@d.Url</div></td>
+                <td>@d.Site</td>
+                <td>v@(d.Version)</td>
+                <td>@d.CrawledAt.ToLocalTime().ToString("g")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+
+    <nav class="pager">
+        @if (Model.Documents.Page > 1)
+        {
+            <a href="?site=@Model.Site&p=@(Model.Documents.Page - 1)">← Previous</a>
+        }
+        <span>Page @Model.Documents.Page of @Model.Documents.Pages</span>
+        @if (Model.Documents.Page < Model.Documents.Pages)
+        {
+            <a href="?site=@Model.Site&p=@(Model.Documents.Page + 1)">Next →</a>
+        }
+    </nav>
+}

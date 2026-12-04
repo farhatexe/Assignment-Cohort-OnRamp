@@ -1,0 +1,117 @@
+@model IndexModel
+
+@if (Model.Stats is null)
+{
+    <p class="alert error" role="alert">@(Model.Error ?? "Loading…")</p>
+    return;
+}
+
+@{ var s = Model.Stats; }
+
+<section class="tiles">
+    <div class="tile"><span class="value">@s.Queue.Total</span><span class="label">jobs in queue</span>
+        <span class="sub">@s.Queue.Ready ready · @s.Queue.Retrying waiting to retry</span></div>
+    <div class="tile"><span class="value">@s.Workers.Count</span><span class="label">active workers</span></div>
+    <div class="tile"><span class="value">@s.Documents</span><span class="label">documents</span></div>
+    <div class="tile @(s.PendingDeadLetters > 0 ? "bad" : "")"><span class="value">@s.PendingDeadLetters</span><span class="label">failed jobs (DLQ)</span></div>
+    <div class="tile"><span class="value">@s.Counters.GetValueOrDefault("errors")</span><span class="label">unexpected errors</span></div>
+</section>
+
+<section class="card">
+    <h2>Crawls</h2>
+    @if (Model.Crawls.Count == 0)
+    {
+        <p class="muted">No crawls yet.@(Model.IsAdmin ? " Start one above." : "")</p>
+    }
+    else
+    {
+        <table>
+            <thead><tr><th>Site</th><th>Mode</th><th>Status</th><th>Progress</th><th>Stored</th><th>Unchanged</th><th>Retrying</th><th>Failed</th><th>Started</th></tr></thead>
+            <tbody>
+            @foreach (var c in Model.Crawls)
+            {
+                <tr>
+                    <td>@c.Crawl.Site</td>
+                    <td>@c.Crawl.Mode</td>
+                    <td><span class="status @c.Crawl.Status.ToLowerInvariant()">@c.Crawl.Status</span></td>
+                    <td><progress max="100" value="@c.Percent"></progress> @c.Done / @c.Total</td>
+                    <td>@c.Count("Succeeded")</td>
+                    <td>@c.Count("Unchanged")</td>
+                    <td>@c.Count("Retrying")</td>
+                    <td>@c.Count("DeadLettered")</td>
+                    <td>@c.Crawl.StartedAt.ToLocalTime().ToString("g")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+
+        var errors = Model.Crawls.SelectMany(c => c.RecentErrors).OrderByDescending(e => e.UpdatedAt).Take(10).ToList();
+        if (errors.Count > 0)
+        {
+            <h3>Recent errors</h3>
+            <table>
+                <thead><tr><th>URL</th><th>Status</th><th>Attempts</th><th>Error</th></tr></thead>
+                <tbody>
+                @foreach (var e in errors)
+                {
+                    <tr><td class="url">@e.Url</td><td>@e.Status</td><td>@e.Attempts</td><td>@e.Error</td></tr>
+                }
+                </tbody>
+            </table>
+        }
+    }
+</section>
+
+<section class="card">
+    <h2>Workers</h2>
+    @if (s.Workers.Count == 0)
+    {
+        <p class="muted">No worker is running. Start some with <code>docker compose up --scale worker=4</code>.</p>
+    }
+    else
+    {
+        <table>
+            <thead><tr><th>Worker</th><th>Processed</th><th>Failed</th><th>Working on</th><th>Last heartbeat</th></tr></thead>
+            <tbody>
+            @foreach (var w in s.Workers)
+            {
+                <tr><td><code>@w.Id</code></td><td>@w.Processed</td><td>@w.Failed</td><td class="url">@(w.CurrentUrl ?? "idle")</td><td>@w.LastSeen.ToLocalTime().ToString("T")</td></tr>
+            }
+            </tbody>
+        </table>
+    }
+</section>
+
+@if (Model.IsAdmin)
+{
+    <section class="card">
+        <h2>Dead-letter queue</h2>
+        @if (Model.DeadLetters.Count == 0)
+        {
+            <p class="muted">No failed jobs.</p>
+        }
+        else
+        {
+            <table>
+                <thead><tr><th>URL</th><th>Site</th><th>Attempts</th><th>Last error</th><th>Failed at</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var d in Model.DeadLetters)
+                {
+                    <tr>
+                        <td class="url">@d.Url</td>
+                        <td>@d.Site</td>
+                        <td>@d.Attempts</td>
+                        <td>@d.LastError</td>
+                        <td>@d.LastFailedAt.ToLocalTime().ToString("g")</td>
+                        <td>
+                            <form method="post" asp-page="/Index" asp-page-handler="Retry" asp-route-id="@d.Id">
+                                <button type="submit" class="small">Retry</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+}

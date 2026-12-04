@@ -1,10 +1,54 @@
-@page
+@page "/"
 @model IndexModel
 @{
-    ViewData["Title"] = "Home page";
+    ViewData["Title"] = "Dashboard";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<h1>Dashboard</h1>
+
+@if (Model.Message is not null)
+{
+    <p class="alert ok">@Model.Message</p>
+}
+
+@if (Model.IsAdmin)
+{
+    <section class="card">
+        <h2>Start a crawl</h2>
+        @if (Model.Error is not null && Model.Sites.Count > 0)
+        {
+            <p class="alert error" role="alert">@Model.Error</p>
+        }
+        @if (Model.Sites.Count == 0)
+        {
+            <p class="muted">No sites available.</p>
+        }
+        else
+        {
+            <form method="post" asp-page-handler="Start" class="inline">
+                <label>Site
+                    <select asp-for="Start.Site">
+                        @foreach (var site in Model.Sites)
+                        {
+                            <option value="@site.Key">@site.Name (@site.FetchMode, max @site.MaxPages pages)</option>
+                        }
+                    </select>
+                </label>
+                <label>Mode
+                    <select asp-for="Start.Mode">
+                        <option value="Full">Full</option>
+                        <option value="Incremental">Incremental (ETag / Last-Modified)</option>
+                    </select>
+                </label>
+                <label>Max pages <input asp-for="Start.MaxPages" type="number" min="1" placeholder="site default" /></label>
+                <label>Max depth <input asp-for="Start.MaxDepth" type="number" min="0" placeholder="site default" /></label>
+                <button type="submit">Start crawl</button>
+            </form>
+        }
+    </section>
+}
+
+<div id="live" data-src="/?handler=Live" aria-live="polite">
+    <partial name="_Live" model="Model" />
 </div>
+<p class="muted small">Refreshes every 3 seconds.</p>
