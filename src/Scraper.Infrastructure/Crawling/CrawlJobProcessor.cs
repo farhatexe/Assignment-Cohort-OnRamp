@@ -184,7 +184,7 @@ public sealed class CrawlJobProcessor(
             new FetchOutcome(
                 job.CrawlId, site.Key, job.Url, urlHash, response.StatusCode, response.StatusCode == 304,
                 site.FetchMode.ToString(), DateTimeOffset.UtcNow, response.DurationMs, response.Headers,
-                response.Html, response.ETag, response.LastModified, cleaned),
+                response.Html, response.ETag, response.LastModified, cleaned, job.Attempt),
             ct);
 
         if (result.Rejected)

@@ -21,7 +21,8 @@ public sealed record FetchOutcome(
     string? RawHtml,
     string? ETag,
     string? LastModified,
-    CleanedPage? Cleaned);
+    CleanedPage? Cleaned,
+    int Attempt = 1);
 
 public sealed record SaveResult(ChangeKind Change, int Version, IReadOnlyList<string> ValidationErrors)
 {
@@ -204,7 +205,7 @@ public sealed class CrawlStore(ScraperDbContext db)
         var status = errors.Count > 0 ? CrawlTaskStatus.Rejected
             : change == ChangeKind.Unchanged ? CrawlTaskStatus.Unchanged
             : CrawlTaskStatus.Succeeded;
-        await SetTaskStatusAsync(o.CrawlId, o.UrlHash, status, 0, errors.Count > 0 ? string.Join("; ", errors) : null, ct);
+        await SetTaskStatusAsync(o.CrawlId, o.UrlHash, status, o.Attempt, errors.Count > 0 ? string.Join("; ", errors) : null, ct);
 
         return new SaveResult(errors.Count > 0 ? ChangeKind.Unchanged : change, version, errors);
     }
