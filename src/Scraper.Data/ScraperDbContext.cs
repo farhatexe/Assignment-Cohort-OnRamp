@@ -1,0 +1,132 @@
+using Microsoft.EntityFrameworkCore;
+using Scraper.Data.Entities;
+
+namespace Scraper.Data;
+
+/// <summary>
+/// One model for both databases. The few provider differences (JSON column type, text
+/// column sizes) are decided here; full-text index DDL lives in each provider's migrations.
+/// </summary>
+public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbContext(options)
+{
+    public DbSet<Crawl> Crawls => Set<Crawl>();
+
+    public DbSet<CrawlTask> CrawlTasks => Set<CrawlTask>();
+
+    public DbSet<Page> Pages => Set<Page>();
+
+    public DbSet<PageFetch> PageFetches => Set<PageFetch>();
+
+    public DbSet<Document> Documents => Set<Document>();
+
+    public DbSet<DocumentVersion> DocumentVersions => Set<DocumentVersion>();
+
+    public DbSet<Link> Links => Set<Link>();
+
+    public DbSet<DeadLetter> DeadLetters => Set<DeadLetter>();
+
+    public DbSet<AppUser> Users => Set<AppUser>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        // PostgreSQL stores JSON as jsonb (queryable, and Phase 2 can index it). SQL Server uses nvarchar(max).
+        var json = Database.IsNpgsql() ? "jsonb" : null;
+        const int UrlLength = 2048;
+        const int HashLength = 64;
+
+        modelBuilder.Entity<Crawl>(e =>
+        {
+            e.Property(x => x.SiteKey).HasMaxLength(100);
+            e.Property(x => x.Mode).HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.RequestedBy).HasMaxLength(100);
+            e.HasIndex(x => x.StartedAt);
+        });
+
+        modelBuilder.Entity<CrawlTask>(e =>
+        {
+            e.Property(x => x.UrlHash).HasMaxLength(HashLength);
+            e.Property(x => x.Url).HasMaxLength(UrlLength);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.LastError).HasMaxLength(2000);
+            e.HasIndex(x => new { x.CrawlId, x.UrlHash }).IsUnique();
+            e.HasIndex(x => new { x.CrawlId, x.Status });
+            e.HasOne<Crawl>().WithMany().HasForeignKey(x => x.CrawlId);
+        });
+
+        modelBuilder.Entity<Page>(e =>
+        {
+            e.Property(x => x.SiteKey).HasMaxLength(100);
+            e.Property(x => x.Url).HasMaxLength(UrlLength);
+            e.Property(x => x.UrlHash).HasMaxLength(HashLength);
+            e.Property(x => x.ETag).HasMaxLength(500);
+            e.Property(x => x.LastModified).HasMaxLength(100);
+            e.Property(x => x.ContentHash).HasMaxLength(HashLength);
+            e.HasIndex(x => x.UrlHash).IsUnique();
+            e.HasIndex(x => x.SiteKey);
+        });
+
+        modelBuilder.Entity<PageFetch>(e =>
+        {
+            e.Property(x => x.Url).HasMaxLength(UrlLength);
+            e.Property(x => x.FetchMode).HasMaxLength(20);
+            e.Property(x => x.ContentHash).HasMaxLength(HashLength);
+            e.Property(x => x.Error).HasMaxLength(2000);
+            e.Property(x => x.HeadersJson).HasColumnType(json);
+            e.HasIndex(x => new { x.PageId, x.CrawlId }).IsUnique();
+            e.HasOne<Page>().WithMany().HasForeignKey(x => x.PageId);
+        });
+
+        modelBuilder.Entity<Document>(e =>
+        {
+            e.Property(x => x.SiteKey).HasMaxLength(100);
+            e.Property(x => x.Url).HasMaxLength(UrlLength);
+            e.Property(x => x.Title).HasMaxLength(1000);
+            e.Property(x => x.ContentHash).HasMaxLength(HashLength);
+            e.Property(x => x.BlocksJson).HasColumnType(json);
+            e.Property(x => x.FieldsJson).HasColumnType(json);
+            e.HasIndex(x => x.PageId).IsUnique();
+            e.HasIndex(x => new { x.SiteKey, x.CrawledAt });
+            e.HasOne<Page>().WithOne().HasForeignKey<Document>(x => x.PageId);
+        });
+
+        modelBuilder.Entity<DocumentVersion>(e =>
+        {
+            e.Property(x => x.Title).HasMaxLength(1000);
+            e.Property(x => x.ContentHash).HasMaxLength(HashLength);
+            e.Property(x => x.BlocksJson).HasColumnType(json);
+            e.Property(x => x.FieldsJson).HasColumnType(json);
+            e.HasIndex(x => new { x.DocumentId, x.Version }).IsUnique();
+            e.HasOne<Document>().WithMany().HasForeignKey(x => x.DocumentId);
+        });
+
+        modelBuilder.Entity<Link>(e =>
+        {
+            e.Property(x => x.TargetUrl).HasMaxLength(UrlLength);
+            e.Property(x => x.TargetUrlHash).HasMaxLength(HashLength);
+            e.Property(x => x.Text).HasMaxLength(500);
+            e.HasIndex(x => new { x.DocumentVersionId, x.Ordinal }).IsUnique();
+            e.HasIndex(x => x.SourcePageId);
+            e.HasIndex(x => x.TargetUrlHash);
+            e.HasOne<DocumentVersion>().WithMany().HasForeignKey(x => x.DocumentVersionId);
+        });
+
+        modelBuilder.Entity<DeadLetter>(e =>
+        {
+            e.Property(x => x.SiteKey).HasMaxLength(100);
+            e.Property(x => x.Url).HasMaxLength(UrlLength);
+            e.Property(x => x.UrlHash).HasMaxLength(HashLength);
+            e.Property(x => x.LastError).HasMaxLength(2000);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.CrawlId, x.UrlHash }).IsUnique();
+            e.HasIndex(x => x.Status);
+        });
+
+        modelBuilder.Entity<AppUser>(e =>
+        {
+            e.Property(x => x.UserName).HasMaxLength(100);
+            e.Property(x => x.Role).HasMaxLength(20);
+            e.HasIndex(x => x.UserName).IsUnique();
+        });
+    }
+}

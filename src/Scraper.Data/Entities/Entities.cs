@@ -1,0 +1,246 @@
+namespace Scraper.Data.Entities;
+
+public enum CrawlStatus
+{
+    Running,
+    Completed,
+    Cancelled,
+}
+
+/// <summary>One crawl run of one site (full or incremental).</summary>
+public class Crawl
+{
+    public Guid Id { get; set; }
+
+    public required string SiteKey { get; set; }
+
+    public required string Mode { get; set; }
+
+    public CrawlStatus Status { get; set; } = CrawlStatus.Running;
+
+    public int MaxPages { get; set; }
+
+    public int MaxDepth { get; set; }
+
+    public string? RequestedBy { get; set; }
+
+    public DateTimeOffset StartedAt { get; set; }
+
+    public DateTimeOffset? CompletedAt { get; set; }
+}
+
+public enum CrawlTaskStatus
+{
+    Queued,
+    Succeeded,
+    Unchanged,
+    Removed,
+    SkippedRobots,
+    Rejected,
+    Retrying,
+    DeadLettered,
+}
+
+/// <summary>
+/// One URL inside one crawl. The unique (CrawlId, UrlHash) key makes enqueueing idempotent,
+/// and counting rows by status gives the crawl's progress.
+/// </summary>
+public class CrawlTask
+{
+    public long Id { get; set; }
+
+    public Guid CrawlId { get; set; }
+
+    public required string UrlHash { get; set; }
+
+    public required string Url { get; set; }
+
+    public int Depth { get; set; }
+
+    public CrawlTaskStatus Status { get; set; } = CrawlTaskStatus.Queued;
+
+    public int Attempts { get; set; }
+
+    public string? LastError { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>A unique URL we know about. Pages are never deleted, only marked removed.</summary>
+public class Page
+{
+    public Guid Id { get; set; }
+
+    public required string SiteKey { get; set; }
+
+    public required string Url { get; set; }
+
+    public required string UrlHash { get; set; }
+
+    public DateTimeOffset FirstSeenAt { get; set; }
+
+    public DateTimeOffset? LastFetchedAt { get; set; }
+
+    public int? LastStatusCode { get; set; }
+
+    /// <summary>Validators for conditional requests on the next crawl.</summary>
+    public string? ETag { get; set; }
+
+    public string? LastModified { get; set; }
+
+    public string? ContentHash { get; set; }
+
+    public int CurrentVersion { get; set; }
+
+    public bool IsRemoved { get; set; }
+
+    public DateTimeOffset? RemovedAt { get; set; }
+}
+
+/// <summary>Raw fetch record: HTML, status code, headers and timing. One per page per crawl.</summary>
+public class PageFetch
+{
+    public long Id { get; set; }
+
+    public Guid PageId { get; set; }
+
+    public Guid CrawlId { get; set; }
+
+    public required string Url { get; set; }
+
+    public int StatusCode { get; set; }
+
+    public bool NotModified { get; set; }
+
+    public required string FetchMode { get; set; }
+
+    public DateTimeOffset FetchedAt { get; set; }
+
+    public int DurationMs { get; set; }
+
+    public string? HeadersJson { get; set; }
+
+    public string? RawHtml { get; set; }
+
+    public string? ContentHash { get; set; }
+
+    public string? Error { get; set; }
+}
+
+/// <summary>
+/// The CURRENT cleaned version of a page. This is the table the full-text index is built on.
+/// History lives in <see cref="DocumentVersion"/>.
+/// </summary>
+public class Document
+{
+    public Guid Id { get; set; }
+
+    public Guid PageId { get; set; }
+
+    public required string SiteKey { get; set; }
+
+    public required string Url { get; set; }
+
+    public required string Title { get; set; }
+
+    public required string PlainText { get; set; }
+
+    public required string BlocksJson { get; set; }
+
+    public required string FieldsJson { get; set; }
+
+    public required string ContentHash { get; set; }
+
+    public int Version { get; set; }
+
+    public DateTimeOffset CrawledAt { get; set; }
+
+    public bool IsRemoved { get; set; }
+}
+
+/// <summary>Immutable snapshot of a document. A new row is added only when the content hash changes.</summary>
+public class DocumentVersion
+{
+    public long Id { get; set; }
+
+    public Guid DocumentId { get; set; }
+
+    public int Version { get; set; }
+
+    public required string Title { get; set; }
+
+    public required string BlocksJson { get; set; }
+
+    public required string FieldsJson { get; set; }
+
+    public required string ContentHash { get; set; }
+
+    public Guid CrawlId { get; set; }
+
+    public DateTimeOffset CrawledAt { get; set; }
+}
+
+/// <summary>An outgoing link of a document version (source page -> target URL, with its text).</summary>
+public class Link
+{
+    public long Id { get; set; }
+
+    public long DocumentVersionId { get; set; }
+
+    public Guid SourcePageId { get; set; }
+
+    public int Ordinal { get; set; }
+
+    public required string TargetUrl { get; set; }
+
+    public required string TargetUrlHash { get; set; }
+
+    public required string Text { get; set; }
+}
+
+public enum DeadLetterStatus
+{
+    Pending,
+    Retried,
+}
+
+/// <summary>A job that failed permanently. Admins can inspect and retry it.</summary>
+public class DeadLetter
+{
+    public long Id { get; set; }
+
+    public Guid CrawlId { get; set; }
+
+    public required string SiteKey { get; set; }
+
+    public required string Url { get; set; }
+
+    public required string UrlHash { get; set; }
+
+    public int Depth { get; set; }
+
+    public int Attempts { get; set; }
+
+    public required string LastError { get; set; }
+
+    public DeadLetterStatus Status { get; set; } = DeadLetterStatus.Pending;
+
+    public DateTimeOffset FirstFailedAt { get; set; }
+
+    public DateTimeOffset LastFailedAt { get; set; }
+
+    public DateTimeOffset? RetriedAt { get; set; }
+}
+
+public class AppUser
+{
+    public int Id { get; set; }
+
+    public required string UserName { get; set; }
+
+    public required string PasswordHash { get; set; }
+
+    public required string Role { get; set; }
+}
