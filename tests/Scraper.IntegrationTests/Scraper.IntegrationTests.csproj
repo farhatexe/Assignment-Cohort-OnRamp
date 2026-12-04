@@ -14,6 +14,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Scraper.Api\Scraper.Api.csproj" />
     <ProjectReference Include="..\..\src\Scraper.Infrastructure\Scraper.Infrastructure.csproj" />
+    <!-- Aliased: both web apps have a public Program class. -->
+    <ProjectReference Include="..\..\src\Scraper.TestSite\Scraper.TestSite.csproj" Aliases="testsite" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The real site definitions, so the tests check the selectors and patterns we ship. -->
+    <None Include="..\..\config\sites.json" Link="config\sites.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />

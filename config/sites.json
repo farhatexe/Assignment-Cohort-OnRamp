@@ -1,0 +1,69 @@
+// Site definitions: everything site-specific lives here, the crawler code stays generic.
+// The four "testsite-*" sites are our own local test server (src/Scraper.TestSite), reached
+// through Docker network aliases. Each alias is its own host, so each gets its own
+// robots.txt cache and rate limit. The three real sites (A static, B JavaScript,
+// C paginated 500+) are added after their robots.txt and terms of use are reviewed.
+[
+  {
+    "key": "testsite-catalog",
+    "name": "Test catalog (benchmark, 600 items + 24 listing pages)",
+    "startUrls": [ "http://testsite-catalog:8080/catalog" ],
+    "fetchMode": "Http",
+    "maxDepth": 3,
+    "maxPages": 700,
+    "requestsPerSecond": 20,
+    "burst": 5,
+    "includePatterns": [ "://[^/]+/catalog" ],
+    "contentSelector": "main",
+    "fields": {
+      "price": ".price",
+      "category": ".category",
+      "stock": ".stock",
+      "sku": "table td"
+    },
+    "complianceNotes": "Our own local test server; no third-party site is contacted."
+  },
+  {
+    "key": "testsite-js",
+    "name": "Test catalog rendered by JavaScript",
+    "startUrls": [ "http://testsite-js:8080/js/" ],
+    "fetchMode": "Browser",
+    "waitForSelector": "#app[data-ready]",
+    "maxDepth": 2,
+    "maxPages": 50,
+    "requestsPerSecond": 2,
+    "burst": 2,
+    "includePatterns": [ "://[^/]+/js(/items/\\d+)?$" ],
+    "contentSelector": "#app",
+    "fields": {
+      "price": ".price"
+    },
+    "complianceNotes": "Our own local test server; no third-party site is contacted."
+  },
+  {
+    "key": "testsite-pages",
+    "name": "Editable pages (versioning demo)",
+    "startUrls": [ "http://testsite-pages:8080/pages/" ],
+    "fetchMode": "Http",
+    "maxDepth": 2,
+    "maxPages": 50,
+    "requestsPerSecond": 2,
+    "burst": 2,
+    "includePatterns": [ "://[^/]+/pages" ],
+    "contentSelector": "main",
+    "complianceNotes": "Our own local test server; no third-party site is contacted."
+  },
+  {
+    "key": "testsite-faults",
+    "name": "Fault scenarios (429, 503, timeouts, always failing)",
+    "startUrls": [ "http://testsite-faults:8080/faults/" ],
+    "fetchMode": "Http",
+    "maxDepth": 2,
+    "maxPages": 50,
+    "requestsPerSecond": 2,
+    "burst": 2,
+    "includePatterns": [ "://[^/]+/(faults|private)" ],
+    "contentSelector": "main",
+    "complianceNotes": "Our own local test server; no third-party site is contacted."
+  }
+]

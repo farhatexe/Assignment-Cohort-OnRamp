@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-
+  <ItemGroup>
+    <!-- Editable sample pages for the versioning demo (served from /pages/). -->
+    <Content Include="pages\**\*.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
-

@@ -23,10 +23,18 @@ public sealed class ProcessorHarness : IAsyncDisposable
 {
     private readonly ServiceProvider _services;
 
-    public ProcessorHarness(DatabaseFixture db, RedisFixture redis, int maxAttempts = 3, int timeoutMs = 2000)
+    /// <param name="site">A real site definition (e.g. from config/sites.json); a throw-away one when null.</param>
+    /// <param name="web">The website to talk to; <see cref="Web"/> (a scripted fake) when null.</param>
+    public ProcessorHarness(
+        DatabaseFixture db,
+        RedisFixture redis,
+        int maxAttempts = 3,
+        int timeoutMs = 2000,
+        SiteDefinition? site = null,
+        HttpMessageHandler? web = null)
     {
-        Host = $"site-{Guid.NewGuid():N}.test";
-        Site = new SiteDefinition
+        Host = site is null ? $"site-{Guid.NewGuid():N}.test" : new Uri(site.StartUrls[0]).Host;
+        Site = site ?? new SiteDefinition
         {
             Key = "test",
             Name = "Test site",
@@ -54,7 +62,7 @@ public sealed class ProcessorHarness : IAsyncDisposable
         services.AddSingleton<RobotsCache>();
         services.AddSingleton(new SiteCatalog([Site]));
         services.AddSingleton<IJobPublisher>(Published);
-        services.AddSingleton<IHttpClientFactory>(new FakeClientFactory(Web, TimeSpan.FromMilliseconds(timeoutMs)));
+        services.AddSingleton<IHttpClientFactory>(new FakeClientFactory(web ?? Web, TimeSpan.FromMilliseconds(timeoutMs)));
         services.AddSingleton<IPageFetcher, HttpPageFetcher>();
         services.AddScoped<CrawlCoordinator>();
         services.AddScoped<CrawlJobProcessor>();
@@ -71,11 +79,33 @@ public sealed class ProcessorHarness : IAsyncDisposable
 
     public string Url(string path) => $"https://{Host}{path}";
 
-    public async Task<Scraper.Data.Entities.Crawl> StartCrawlAsync(CrawlMode mode = CrawlMode.Full)
+    public async Task<Scraper.Data.Entities.Crawl> StartCrawlAsync(CrawlMode mode = CrawlMode.Full, int? maxPages = null)
     {
         await using var scope = _services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<CrawlCoordinator>()
-            .StartCrawlAsync(Site.Key, mode, null, null, "test", default);
+            .StartCrawlAsync(Site.Key, mode, maxPages, null, "test", default);
+    }
+
+    /// <summary>
+    /// Processes every published job, and the jobs those publish, until none are left,
+    /// <paramref name="workers"/> at a time. Retry delays are skipped to keep tests fast.
+    /// </summary>
+    public async Task<List<(CrawlJob Job, JobOutcome Outcome)>> RunUntilIdleAsync(int workers = 4)
+    {
+        var results = new ConcurrentQueue<(CrawlJob, JobOutcome)>();
+        var done = 0;
+        while (true)
+        {
+            var batch = Published.Jobs.Skip(done).Select(j => j.Job).ToList();
+            if (batch.Count == 0)
+            {
+                return [.. results];
+            }
+
+            done += batch.Count;
+            await Parallel.ForEachAsync(batch, new ParallelOptions { MaxDegreeOfParallelism = workers }, async (job, _) =>
+                results.Enqueue((job, await ProcessAsync(job))));
+        }
     }
 
     public async Task<JobOutcome> ProcessAsync(CrawlJob job, bool redelivered = false)
