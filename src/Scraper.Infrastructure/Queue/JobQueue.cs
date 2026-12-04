@@ -98,6 +98,15 @@ public sealed class JobQueue(RabbitMqConnection connection) : IJobPublisher, IAs
             props.Expiration = ((long)d.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
         }
 
+        await PublishCoreAsync(Exchange, routingKey, props, job, ct);
+    }
+
+    /// <summary>Sends a job straight to crawl.poison (a worker then records it in the dead-letter table).</summary>
+    public Task PublishPoisonAsync(CrawlJob job, CancellationToken ct = default) =>
+        PublishCoreAsync(DeadExchange, "poison", new BasicProperties { Persistent = true, ContentType = "application/json" }, job, ct);
+
+    private async Task PublishCoreAsync(string exchange, string routingKey, BasicProperties props, CrawlJob job, CancellationToken ct)
+    {
         var body = JsonSerializer.SerializeToUtf8Bytes(job, Json);
 
         await _publishLock.WaitAsync(ct);
@@ -105,7 +114,7 @@ public sealed class JobQueue(RabbitMqConnection connection) : IJobPublisher, IAs
         {
             _publishChannel ??= await connection.CreateChannelAsync(confirms: true, ct: ct);
             // With publisher confirms enabled, this completes only when the broker has stored the message.
-            await _publishChannel.BasicPublishAsync(Exchange, routingKey, mandatory: true, basicProperties: props, body: body, cancellationToken: ct);
+            await _publishChannel.BasicPublishAsync(exchange, routingKey, mandatory: true, basicProperties: props, body: body, cancellationToken: ct);
         }
         catch
         {

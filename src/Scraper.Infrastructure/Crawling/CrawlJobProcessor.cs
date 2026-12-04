@@ -119,13 +119,15 @@ public sealed class CrawlJobProcessor(
         {
             response = await Fetcher(site).FetchAsync(request, site, ct);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TimeoutException && !ct.IsCancellationRequested)
-        {
-            return await RetryOrDeadLetterAsync(job, urlHash, $"{ex.GetType().Name}: {ex.Message}", null, ct);
-        }
         catch (InvalidDataException ex)
         {
             return await DeadLetterAsync(job, urlHash, job.Attempt, ex.Message, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // Network errors, timeouts, and failures of the fetcher itself (e.g. the browser
+            // service is down): retry with backoff, then the dead-letter queue.
+            return await RetryOrDeadLetterAsync(job, urlHash, $"{ex.GetType().Name}: {ex.Message}", null, ct);
         }
 
         // 5. Decide by status code.

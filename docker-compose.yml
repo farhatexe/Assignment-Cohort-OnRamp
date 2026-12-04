@@ -1,0 +1,168 @@
+# Start everything:        docker compose up --build
+# More workers:            docker compose up --build --scale worker=4
+# SQL Server, not Postgres: docker compose -f docker-compose.yml -f docker-compose.sqlserver.yml up --build
+#
+# No passwords live in this repository: the "secrets" service generates them on the first
+# start (see docker/secrets/init.sh). Optional settings go in .env (copy .env.example).
+name: scraper
+
+services:
+  # One-shot: creates or reuses the generated secrets, then exits.
+  secrets:
+    image: alpine:3.22
+    entrypoint: ["/bin/sh", "/init.sh"]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      SQLSERVER_PASSWORD: ${SQLSERVER_PASSWORD:-}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      JWT_KEY: ${JWT_KEY:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:-}
+    volumes:
+      - secrets:/secrets
+      - ./docker/secrets/init.sh:/init.sh:ro
+
+  postgres:
+    image: postgres:17-alpine
+    entrypoint: ["/bin/sh", "-c", ". /secrets/env && exec docker-entrypoint.sh postgres"]
+    environment:
+      POSTGRES_USER: scraper
+      POSTGRES_DB: scraper
+    volumes:
+      - secrets:/secrets:ro
+      - postgres-data:/var/lib/postgresql/data
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scraper -d scraper"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq # RabbitMQ keeps its data per host name
+    entrypoint: ["/bin/sh", "-c", ". /secrets/env && export RABBITMQ_DEFAULT_USER=scraper RABBITMQ_DEFAULT_PASS=$$RABBITMQ_PASSWORD && exec docker-entrypoint.sh rabbitmq-server"]
+    ports:
+      - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672" # management UI (user: scraper)
+    volumes:
+      - secrets:/secrets:ro
+      - rabbitmq-data:/var/lib/rabbitmq
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    entrypoint: ["/bin/sh", "-c", ". /secrets/env && exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes"]
+    volumes:
+      - secrets:/secrets:ro
+      - redis-data:/data
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", ". /secrets/env && redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Headless Chromium for JavaScript sites; workers connect to it over WebSocket.
+  # The version must match the Microsoft.Playwright package (Directory.Packages.props).
+  browser:
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    user: pwuser
+    init: true
+    shm_size: 1gb
+    command: ["/bin/sh", "-c", "npx -y playwright@1.65.2 run-server --port 3000 --host 0.0.0.0"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(3000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  # Our local test site: one container, four host names (one per site in config/sites.json).
+  testsite:
+    build: { context: ., args: { PROJECT: Scraper.TestSite } }
+    ports:
+      - "127.0.0.1:${TESTSITE_PORT:-8090}:8080"
+    volumes:
+      - testsite-pages:/app/pages # edited during the versioning demo
+    networks:
+      default:
+        aliases: [testsite-catalog, testsite-js, testsite-pages, testsite-faults]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /robots.txt HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # REST API + Swagger. Applies database migrations and creates the two users on start.
+  api:
+    build: { context: ., args: { PROJECT: Scraper.Api } }
+    ports:
+      - "127.0.0.1:${API_PORT:-8081}:8080"
+    volumes:
+      - secrets:/secrets:ro
+      - ./config:/app/config:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
+  web:
+    build: { context: ., args: { PROJECT: Scraper.Web } }
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    environment:
+      Api__BaseUrl: http://api:8080/
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+  # Stateless workers: scale with --scale worker=N. They share only the queue, database and cache.
+  worker:
+    build: { context: ., args: { PROJECT: Scraper.Worker } }
+    deploy:
+      replicas: 2
+    environment:
+      Crawler__UserAgent: ${CRAWLER_USER_AGENT:-CohortScraper/1.0 (+mailto:change-me@example.com)}
+      Crawler__BrowserWsEndpoint: ws://browser:3000/
+    volumes:
+      - secrets:/secrets:ro
+      - ./config:/app/config:ro
+    depends_on:
+      api: { condition: service_healthy } # the API has created the database schema
+      browser: { condition: service_started }
+      testsite: { condition: service_started }
+    healthcheck:
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/worker-healthy -mmin -1)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    stop_grace_period: 40s # lets a worker finish its current page
+    restart: unless-stopped
+
+volumes:
+  secrets:
+  postgres-data:
+  rabbitmq-data:
+  redis-data:
+  testsite-pages:

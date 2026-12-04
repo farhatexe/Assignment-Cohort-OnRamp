@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Scraper.Core.Crawling;
 using Scraper.Infrastructure;
 using Scraper.Infrastructure.Crawling;
 using Scraper.Infrastructure.Queue;
@@ -97,15 +98,49 @@ public sealed class CrawlWorker(
         }
         catch (Exception ex)
         {
-            // Unexpected (database down, bug...): requeue; the quorum queue's delivery limit
-            // moves it to crawl.poison if it keeps failing.
-            logger.LogError(ex, "Job for {Url} failed unexpectedly; it will be redelivered", job.Url);
-            await registry.IncrementAsync("errors");
-            return false;
+            return await RescheduleAsync(job, ex);
         }
         finally
         {
             state.End(failed);
+        }
+    }
+
+    /// <summary>
+    /// Unexpected error (database down, bug...). Instead of an instant requeue, which would
+    /// retry in a tight loop, re-publish the job with a backoff delay and the next attempt
+    /// number; after the last attempt it goes to crawl.poison and so to the dead-letter table.
+    /// The original message is acked only once its copy is safely stored by the broker.
+    /// </summary>
+    private async Task<bool> RescheduleAsync(Core.Crawling.CrawlJob job, Exception error)
+    {
+        var o = options.Value;
+        var retry = new RetryPolicy(o.MaxAttempts, TimeSpan.FromSeconds(o.BaseDelaySeconds), TimeSpan.FromSeconds(o.MaxDelaySeconds));
+        var next = job with { LastError = $"Unexpected {error.GetType().Name}: {error.Message}" };
+        try
+        {
+            await registry.IncrementAsync("errors");
+            if (retry.CanRetry(job.Attempt))
+            {
+                var delay = TimeSpan.FromSeconds(Math.Max(5, retry.NextDelay(job.Attempt, null, Random.Shared).TotalSeconds));
+                logger.LogError(error, "Job for {Url} failed unexpectedly (attempt {Attempt}/{Max}); retrying in {Delay:0.0}s",
+                    job.Url, job.Attempt, o.MaxAttempts, delay.TotalSeconds);
+                await queue.PublishAsync(next with { Attempt = job.Attempt + 1 }, delay, CancellationToken.None);
+            }
+            else
+            {
+                logger.LogError(error, "Job for {Url} failed unexpectedly {Attempt} times; moved to the dead-letter queue", job.Url, job.Attempt);
+                await queue.PublishPoisonAsync(next, CancellationToken.None);
+            }
+
+            return true;
+        }
+        catch (Exception publishError)
+        {
+            // The broker or Redis is unreachable too: leave the job in the queue, after a pause.
+            logger.LogError(publishError, "Could not reschedule {Url}; it will be redelivered", job.Url);
+            await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+            return false;
         }
     }
 }

@@ -57,8 +57,13 @@ public sealed class PoisonQueueWorker(JobQueue queue, IServiceScopeFactory scope
                 {
                     await using var scope = scopes.CreateAsyncScope();
                     var store = scope.ServiceProvider.GetRequiredService<CrawlStore>();
+                    // Two ways to get here: a worker gave up after unexpected errors (LastError says why),
+                    // or the broker's delivery limit was hit because workers kept crashing on this job.
+                    var (attempts, error) = job.LastError?.StartsWith("Unexpected", StringComparison.Ordinal) == true
+                        ? (job.Attempt, job.LastError)
+                        : (JobQueue.DeliveryLimit, "Delivery limit exceeded: the job crashed a worker repeatedly");
                     await store.AddDeadLetterAsync(job.CrawlId, job.SiteKey, job.Url, UrlNormalizer.Hash(job.Url), job.Depth,
-                        JobQueue.DeliveryLimit, "Delivery limit exceeded: the job failed or crashed a worker repeatedly", ct);
+                        attempts, error, ct);
                     await store.TryCompleteCrawlAsync(job.CrawlId, ct);
                     logger.LogError("Poison job {Url} recorded in the dead-letter queue", job.Url);
                     return true;
