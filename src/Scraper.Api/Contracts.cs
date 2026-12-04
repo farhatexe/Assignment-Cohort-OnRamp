@@ -1,0 +1,76 @@
+using System.Text.Json;
+using Scraper.Core.Content;
+using Scraper.Core.Crawling;
+
+namespace Scraper.Api;
+
+// Request / response shapes of the public API (shown in Swagger).
+
+public sealed record LoginRequest(string UserName, string Password);
+
+public sealed record LoginResponse(string AccessToken, string UserName, string Role, DateTimeOffset ExpiresAt);
+
+public sealed record StartCrawlRequest(string Site, CrawlMode Mode = CrawlMode.Full, int? MaxPages = null, int? MaxDepth = null);
+
+public sealed record CrawlSummary(
+    Guid Id, string Site, string Mode, string Status, DateTimeOffset StartedAt, DateTimeOffset? CompletedAt,
+    int MaxPages, int MaxDepth, string? RequestedBy);
+
+public sealed record CrawlError(string Url, string Status, int Attempts, string? Error, DateTimeOffset UpdatedAt);
+
+/// <param name="Crawl">The crawl itself.</param>
+/// <param name="Counts">Number of URLs per task status (Queued, Succeeded, Unchanged, Retrying, DeadLettered...).</param>
+/// <param name="Total">URLs registered in this crawl so far.</param>
+/// <param name="Done">URLs that reached a final status.</param>
+/// <param name="RecentErrors">Latest URLs that are retrying, dead-lettered or rejected.</param>
+public sealed record CrawlProgress(
+    CrawlSummary Crawl, IReadOnlyDictionary<string, int> Counts, int Total, int Done, IReadOnlyList<CrawlError> RecentErrors);
+
+public sealed record DocumentSummary(
+    Guid Id, Guid PageId, string Site, string Url, string Title, int Version, DateTimeOffset CrawledAt, bool IsRemoved);
+
+public sealed record DocumentDetail(
+    Guid Id, Guid PageId, string Site, string Url, string Title, int Version, string ContentHash,
+    DateTimeOffset CrawledAt, bool IsRemoved, IReadOnlyList<ContentBlock> Blocks, IReadOnlyDictionary<string, string> Fields);
+
+public sealed record VersionSummary(int Version, string Title, string ContentHash, Guid CrawlId, DateTimeOffset CrawledAt);
+
+public sealed record VersionDetail(
+    int Version, string Title, string ContentHash, Guid CrawlId, DateTimeOffset CrawledAt,
+    IReadOnlyList<ContentBlock> Blocks, IReadOnlyDictionary<string, string> Fields);
+
+public sealed record LinkInfo(string TargetUrl, string Text, Guid? TargetDocumentId);
+
+public sealed record RawPage(
+    Guid PageId, string Url, string Site, int? StatusCode, bool NotModified, string FetchMode, DateTimeOffset FetchedAt,
+    int DurationMs, string? ETag, string? LastModified, IReadOnlyDictionary<string, string> Headers, string? RawHtml,
+    string? ContentHash, bool IsRemoved, Guid CrawlId);
+
+public sealed record DeadLetterInfo(
+    long Id, Guid CrawlId, string Site, string Url, int Attempts, string LastError, string Status,
+    DateTimeOffset FirstFailedAt, DateTimeOffset LastFailedAt, DateTimeOffset? RetriedAt);
+
+public sealed record SiteInfo(string Key, string Name, string FetchMode, IReadOnlyList<string> StartUrls, int MaxPages, int MaxDepth, double RequestsPerSecond);
+
+public sealed record QueueInfo(uint Ready, uint Retrying, uint Poison, uint Consumers, uint Total);
+
+public sealed record WorkerSummary(string Id, DateTimeOffset StartedAt, DateTimeOffset LastSeen, long Processed, long Failed, string? CurrentUrl);
+
+public sealed record HealthResponse(string Status, bool Database, bool Redis, bool Queue, QueueInfo? QueueLength, int ActiveWorkers);
+
+public sealed record StatsResponse(
+    QueueInfo Queue, IReadOnlyList<WorkerSummary> Workers, IReadOnlyDictionary<string, long> Counters,
+    int Documents, int PendingDeadLetters, IReadOnlyList<CrawlSummary> RecentCrawls);
+
+public sealed record Paged<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
+
+internal static class Json
+{
+    public static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    public static IReadOnlyList<ContentBlock> Blocks(string json) =>
+        JsonSerializer.Deserialize<List<ContentBlock>>(json, Web) ?? [];
+
+    public static IReadOnlyDictionary<string, string> Map(string? json) =>
+        string.IsNullOrEmpty(json) ? new Dictionary<string, string>() : JsonSerializer.Deserialize<Dictionary<string, string>>(json, Web) ?? [];
+}

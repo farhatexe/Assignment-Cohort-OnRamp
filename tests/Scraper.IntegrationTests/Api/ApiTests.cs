@@ -1,0 +1,237 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Scraper.Api;
+using Scraper.Core.Content;
+using Scraper.Core.Urls;
+using Scraper.Data;
+using Scraper.Data.Entities;
+using Scraper.Data.Search;
+
+namespace Scraper.IntegrationTests.Api;
+
+[Collection(ApiCollection.Name)]
+public sealed class ApiTests(ApiFixture api)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
+    // ---------- Authentication and roles ----------
+
+    [Fact]
+    public async Task Health_is_public_and_reports_queue_and_workers()
+    {
+        var client = await api.ClientAsync();
+
+        var health = await client.GetFromJsonAsync<HealthResponse>("/health", Json);
+
+        Assert.Equal("healthy", health!.Status);
+        Assert.True(health.Database);
+        Assert.True(health.Redis);
+        Assert.NotNull(health.QueueLength);
+    }
+
+    [Theory]
+    [InlineData("GET", "/documents")]
+    [InlineData("GET", "/search?q=x")]
+    [InlineData("GET", "/dlq")]
+    [InlineData("POST", "/crawls")]
+    [InlineData("GET", "/stats")]
+    public async Task Every_endpoint_except_health_requires_a_token(string method, string path)
+    {
+        var client = await api.ClientAsync();
+        var response = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path) { Content = JsonContent.Create(new { }) });
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Wrong_password_is_rejected()
+    {
+        var client = await api.ClientAsync();
+        var response = await client.PostAsJsonAsync("/auth/token", new LoginRequest("admin", "nope"));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Viewer_can_read_but_not_manage()
+    {
+        var viewer = await api.ClientAsync("viewer");
+
+        Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/documents")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/crawls")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync("/crawls", new StartCrawlRequest("books"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/dlq")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsync("/dlq/1/retry", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_can_use_viewer_endpoints_too()
+    {
+        var admin = await api.ClientAsync("admin");
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/documents")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/dlq")).StatusCode);
+    }
+
+    // ---------- Crawls ----------
+
+    [Fact]
+    public async Task Admin_starts_a_crawl_and_sees_its_progress()
+    {
+        var admin = await api.ClientAsync("admin");
+
+        var response = await admin.PostAsJsonAsync("/crawls", new StartCrawlRequest("books", MaxPages: 5), Json);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var crawl = await response.Content.ReadFromJsonAsync<CrawlSummary>(Json);
+
+        var progress = await admin.GetFromJsonAsync<CrawlProgress>($"/crawls/{crawl!.Id}", Json);
+        Assert.Equal("Running", progress!.Crawl.Status);
+        Assert.Equal(1, progress.Total);
+        Assert.Equal(1, progress.Counts["Queued"]);
+        Assert.Equal(5, progress.Crawl.MaxPages);
+
+        var health = await admin.GetFromJsonAsync<HealthResponse>("/health", Json);
+        Assert.True(health!.QueueLength!.Ready >= 1); // the start URL is waiting in RabbitMQ
+    }
+
+    [Fact]
+    public async Task Invalid_crawl_requests_get_a_validation_problem()
+    {
+        var admin = await api.ClientAsync("admin");
+
+        var response = await admin.PostAsJsonAsync("/crawls", new StartCrawlRequest("nope", MaxPages: 0), Json);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(problem.GetProperty("errors").TryGetProperty("site", out _));
+        Assert.True(problem.GetProperty("errors").TryGetProperty("maxPages", out _));
+    }
+
+    [Fact]
+    public async Task Unknown_crawl_is_404()
+    {
+        var viewer = await api.ClientAsync("viewer");
+        Assert.Equal(HttpStatusCode.NotFound, (await viewer.GetAsync($"/crawls/{Guid.NewGuid()}")).StatusCode);
+    }
+
+    // ---------- Documents, versions, links, raw pages ----------
+
+    [Fact]
+    public async Task Document_detail_versions_links_and_raw_html()
+    {
+        var url = $"https://books.example/item/{Guid.NewGuid():N}";
+        await SaveAsync(url, "<h1>Dune</h1><p>Price 10</p><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table><a href='/next'>Next</a>");
+        await SaveAsync(url, "<h1>Dune</h1><p>Price 12</p><a href='/next'>Next</a>");
+
+        var viewer = await api.ClientAsync("viewer");
+        var list = await viewer.GetFromJsonAsync<Paged<DocumentSummary>>("/documents?site=books&pageSize=100", Json);
+        var summary = Assert.Single(list!.Items, d => d.Url == url);
+        Assert.Equal(2, summary.Version);
+
+        var detail = await viewer.GetFromJsonAsync<DocumentDetail>($"/documents/{summary.Id}", Json);
+        Assert.Contains(detail!.Blocks, b => b.Text == "Price 12");
+
+        var versions = await viewer.GetFromJsonAsync<List<VersionSummary>>($"/documents/{summary.Id}/versions", Json);
+        Assert.Equal([2, 1], versions!.Select(v => v.Version));
+
+        var v1 = await viewer.GetFromJsonAsync<VersionDetail>($"/documents/{summary.Id}/versions/1", Json);
+        Assert.Contains(v1!.Blocks, b => b.Text == "Price 10");
+        Assert.Contains(v1.Blocks, b => b.Type == BlockTypes.Table && b.Rows![0][1] == "2");
+
+        var links = await viewer.GetFromJsonAsync<List<LinkInfo>>($"/documents/{summary.Id}/links", Json);
+        Assert.Equal("https://books.example/next", Assert.Single(links!).TargetUrl);
+
+        var raw = await viewer.GetFromJsonAsync<RawPage>($"/pages/{summary.PageId}/raw", Json);
+        Assert.Contains("Price 12", raw!.RawHtml);
+        Assert.Equal(200, raw.StatusCode);
+    }
+
+    [Fact]
+    public async Task Paging_limits_are_enforced()
+    {
+        var viewer = await api.ClientAsync("viewer");
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await viewer.GetAsync("/documents?pageSize=500")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await viewer.GetAsync("/documents?page=0")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await viewer.GetAsync("/search")).StatusCode);
+    }
+
+    // ---------- Search ----------
+
+    [Fact]
+    public async Task Search_uses_the_full_text_index_with_highlights_site_filter_and_paging()
+    {
+        var token = "quokka" + Guid.NewGuid().ToString("N")[..6];
+        await SaveAsync($"https://books.example/{token}/1", $"<h1>The {token} book</h1><p>All about the {token}.</p>");
+        await SaveAsync($"https://books.example/{token}/2", $"<h1>Other</h1><p>Mentions {token}.</p>");
+        await SaveAsync($"https://docs.example/{token}/3", $"<h1>Docs</h1><p>{token} docs.</p>", site: "docs");
+
+        var viewer = await api.ClientAsync("viewer");
+
+        var all = await viewer.GetFromJsonAsync<SearchResult>($"/search?q={token}", Json);
+        Assert.Equal(3, all!.Total);
+        Assert.Contains("<mark>", all.Items[0].SnippetHtml);
+
+        var books = await viewer.GetFromJsonAsync<SearchResult>($"/search?q={token}&site=books", Json);
+        Assert.Equal(2, books!.Total);
+        Assert.All(books.Items, i => Assert.Equal("books", i.SiteKey));
+
+        var page2 = await viewer.GetFromJsonAsync<SearchResult>($"/search?q={token}&page=2&pageSize=2", Json);
+        Assert.Single(page2!.Items);
+    }
+
+    // ---------- Dead-letter queue ----------
+
+    [Fact]
+    public async Task Admin_lists_and_retries_dead_letters()
+    {
+        var url = $"https://books.example/broken/{Guid.NewGuid():N}";
+        var crawlId = await api.WithScopeAsync(async sp =>
+        {
+            var store = sp.GetRequiredService<CrawlStore>();
+            var crawl = await store.StartCrawlAsync("books", "Full", 10, 1, "test", default);
+            await store.TryAddTaskAsync(crawl.Id, url, UrlNormalizer.Hash(url), 0, default);
+            await store.AddDeadLetterAsync(crawl.Id, "books", url, UrlNormalizer.Hash(url), 0, 4, "HTTP 500", default);
+            return crawl.Id;
+        });
+
+        var admin = await api.ClientAsync("admin");
+        var dlq = await admin.GetFromJsonAsync<Paged<DeadLetterInfo>>("/dlq?pageSize=100", Json);
+        var entry = Assert.Single(dlq!.Items, d => d.Url == url);
+        Assert.Equal(4, entry.Attempts);
+        Assert.Equal("HTTP 500", entry.LastError);
+
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync($"/dlq/{entry.Id}/retry", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync("/dlq/999999999/retry", null)).StatusCode);
+
+        var (dead, task) = await api.WithScopeAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<ScraperDbContext>();
+            return (await db.DeadLetters.SingleAsync(d => d.Id == entry.Id),
+                    await db.CrawlTasks.SingleAsync(t => t.CrawlId == crawlId));
+        });
+        Assert.Equal(DeadLetterStatus.Retried, dead.Status);
+        Assert.Equal(CrawlTaskStatus.Queued, task.Status);
+    }
+
+    [Fact]
+    public async Task Swagger_document_is_served()
+    {
+        var client = await api.ClientAsync();
+        var doc = await client.GetFromJsonAsync<JsonElement>("/swagger/v1/swagger.json");
+        Assert.True(doc.GetProperty("paths").TryGetProperty("/search", out _));
+        Assert.True(doc.GetProperty("components").GetProperty("securitySchemes").TryGetProperty("Bearer", out _));
+    }
+
+    private Task<SaveResult> SaveAsync(string url, string html, string site = "books") => api.WithScopeAsync(async sp =>
+    {
+        var store = sp.GetRequiredService<CrawlStore>();
+        var crawl = await store.StartCrawlAsync(site, "Full", 10, 1, "test", default);
+        return await store.SaveFetchAsync(new FetchOutcome(
+            crawl.Id, site, url, UrlNormalizer.Hash(url), 200, false, "Http", DateTimeOffset.UtcNow, 3,
+            new Dictionary<string, string> { ["content-type"] = "text/html" }, html, null, null, HtmlCleaner.Clean(html, url)), default);
+    });
+}
