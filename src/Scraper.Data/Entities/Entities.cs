@@ -39,6 +39,14 @@ public enum CrawlTaskStatus
     Rejected,
     Retrying,
     DeadLettered,
+    Redirected,
+}
+
+public static class CrawlTaskStatusExtensions
+{
+    /// <summary>A finished task is never processed again (duplicate deliveries are skipped).</summary>
+    public static bool IsFinal(this CrawlTaskStatus status) =>
+        status is not (CrawlTaskStatus.Queued or CrawlTaskStatus.Retrying);
 }
 
 /// <summary>

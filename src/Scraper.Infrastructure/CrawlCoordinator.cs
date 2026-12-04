@@ -17,7 +17,7 @@ namespace Scraper.Infrastructure;
 ///   3. Queue: publish the job (persistent, confirmed by the broker).
 /// Used by the API (start crawl, retry DLQ) and by workers (links found on a page).
 /// </summary>
-public sealed class CrawlCoordinator(ScraperDbContext db, CrawlStore store, SeenSet seen, JobQueue queue, SiteCatalog sites)
+public sealed class CrawlCoordinator(ScraperDbContext db, CrawlStore store, SeenSet seen, IJobPublisher queue, SiteCatalog sites)
 {
     public async Task<Crawl> StartCrawlAsync(string siteKey, CrawlMode mode, int? maxPages, int? maxDepth, string? user, CancellationToken ct)
     {

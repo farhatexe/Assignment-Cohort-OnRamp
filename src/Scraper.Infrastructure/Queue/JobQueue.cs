@@ -22,7 +22,7 @@ namespace Scraper.Infrastructure.Queue;
 /// Workers ack only after the result is committed to the database, so a killed worker's
 /// unacked message goes back to the queue and another worker picks it up.
 /// </summary>
-public sealed class JobQueue(RabbitMqConnection connection) : IAsyncDisposable
+public sealed class JobQueue(RabbitMqConnection connection) : IJobPublisher, IAsyncDisposable
 {
     public const string Exchange = "crawl";
     public const string JobsQueue = "crawl.jobs";
@@ -103,7 +103,7 @@ public sealed class JobQueue(RabbitMqConnection connection) : IAsyncDisposable
         await _publishLock.WaitAsync(ct);
         try
         {
-            _publishChannel ??= await connection.CreateChannelAsync(confirms: true, ct);
+            _publishChannel ??= await connection.CreateChannelAsync(confirms: true, ct: ct);
             // With publisher confirms enabled, this completes only when the broker has stored the message.
             await _publishChannel.BasicPublishAsync(Exchange, routingKey, mandatory: true, basicProperties: props, body: body, cancellationToken: ct);
         }
@@ -125,7 +125,7 @@ public sealed class JobQueue(RabbitMqConnection connection) : IAsyncDisposable
     /// <summary>Jobs waiting: ready in the main queue plus those waiting in retry bands.</summary>
     public async Task<QueueStats> GetStatsAsync(CancellationToken ct = default)
     {
-        await using var channel = await connection.CreateChannelAsync(confirms: false, ct);
+        await using var channel = await connection.CreateChannelAsync(confirms: false, ct: ct);
         var jobs = await channel.QueueDeclarePassiveAsync(JobsQueue, ct);
         var retrying = 0u;
         foreach (var (name, _) in RetryBands)
@@ -141,13 +141,13 @@ public sealed class JobQueue(RabbitMqConnection connection) : IAsyncDisposable
     /// Starts consuming <paramref name="queue"/> with manual acks. The handler returns true to ack;
     /// an exception or false leaves the message to be requeued.
     /// </summary>
-    public async Task<IChannel> ConsumeAsync(
+    public async Task<ConsumerHandle> ConsumeAsync(
         string queue,
         ushort prefetch,
         Func<CrawlJob, BasicDeliverEventArgs, CancellationToken, Task<bool>> handler,
         CancellationToken ct)
     {
-        var channel = await connection.CreateChannelAsync(confirms: false, ct);
+        var channel = await connection.CreateChannelAsync(confirms: false, dispatchConcurrency: prefetch, ct: ct);
         await channel.BasicQosAsync(0, prefetch, global: false, ct);
 
         var consumer = new AsyncEventingBasicConsumer(channel);
@@ -185,8 +185,8 @@ public sealed class JobQueue(RabbitMqConnection connection) : IAsyncDisposable
             }
         };
 
-        await channel.BasicConsumeAsync(queue, autoAck: false, consumer: consumer, cancellationToken: ct);
-        return channel;
+        var tag = await channel.BasicConsumeAsync(queue, autoAck: false, consumer: consumer, cancellationToken: ct);
+        return new ConsumerHandle(channel, tag);
     }
 
     public async ValueTask DisposeAsync()
@@ -197,6 +197,23 @@ public sealed class JobQueue(RabbitMqConnection connection) : IAsyncDisposable
         }
 
         _publishLock.Dispose();
+    }
+}
+
+/// <summary>A running consumer. <see cref="StopReceivingAsync"/> stops new deliveries but keeps the channel open
+/// so in-flight jobs can still ack; disposing closes the channel and returns unacked messages to the queue.</summary>
+public sealed class ConsumerHandle(IChannel channel, string consumerTag) : IAsyncDisposable
+{
+    public Task StopReceivingAsync() => channel.BasicCancelAsync(consumerTag);
+
+    public async ValueTask DisposeAsync()
+    {
+        if (channel.IsOpen)
+        {
+            await channel.CloseAsync();
+        }
+
+        await channel.DisposeAsync();
     }
 }
 

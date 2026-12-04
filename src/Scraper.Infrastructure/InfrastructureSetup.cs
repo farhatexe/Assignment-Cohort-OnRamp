@@ -3,6 +3,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Scraper.Data;
+using Scraper.Infrastructure.Crawling;
+using Scraper.Infrastructure.Fetching;
 using Scraper.Infrastructure.Queue;
 using Scraper.Infrastructure.Redis;
 using Scraper.Infrastructure.Sites;
@@ -35,6 +37,7 @@ public static class InfrastructureSetup
         var rabbit = config.GetConnectionString("RabbitMq") ?? "amqp://guest:guest@localhost:5672/";
         services.AddSingleton(_ => new RabbitMqConnection(rabbit, clientName));
         services.AddSingleton<JobQueue>();
+        services.AddSingleton<IJobPublisher>(sp => sp.GetRequiredService<JobQueue>());
 
         services.AddSingleton<DomainRateLimiter>();
         services.AddSingleton<SeenSet>();
@@ -46,6 +49,22 @@ public static class InfrastructureSetup
         services.AddHttpClient(RobotsCache.HttpClientName, ConfigureClient)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All });
 
+        return services;
+    }
+
+    /// <summary>Worker-only services: fetchers and the job processor.</summary>
+    public static IServiceCollection AddCrawlerPipeline(this IServiceCollection services)
+    {
+        services.AddHttpClient(HttpPageFetcher.ClientName, ConfigureClient)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false, // redirects are queued as their own URL
+                AutomaticDecompression = DecompressionMethods.All,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            });
+        services.AddSingleton<IPageFetcher, HttpPageFetcher>();
+        services.AddSingleton<IPageFetcher, BrowserPageFetcher>();
+        services.AddScoped<CrawlJobProcessor>();
         return services;
     }
 

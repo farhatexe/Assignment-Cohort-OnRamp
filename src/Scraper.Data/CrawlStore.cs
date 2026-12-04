@@ -78,6 +78,25 @@ public sealed class CrawlStore(ScraperDbContext db)
     public Task<Page?> GetPageAsync(string urlHash, CancellationToken ct) =>
         db.Pages.AsNoTracking().FirstOrDefaultAsync(p => p.UrlHash == urlHash, ct);
 
+    /// <summary>Links of the latest stored version of a page (used when the server answers 304).</summary>
+    public async Task<IReadOnlyList<string>> GetLatestLinksAsync(string urlHash, CancellationToken ct)
+    {
+        var latestVersionId = await (
+                from p in db.Pages
+                join d in db.Documents on p.Id equals d.PageId
+                join v in db.DocumentVersions on d.Id equals v.DocumentId
+                where p.UrlHash == urlHash && v.Version == d.Version
+                select (long?)v.Id)
+            .FirstOrDefaultAsync(ct);
+
+        return latestVersionId is null
+            ? []
+            : await db.Links.Where(l => l.DocumentVersionId == latestVersionId).OrderBy(l => l.Ordinal).Select(l => l.TargetUrl).ToListAsync(ct);
+    }
+
+    public Task<Crawl?> GetCrawlAsync(Guid crawlId, CancellationToken ct) =>
+        db.Crawls.AsNoTracking().FirstOrDefaultAsync(c => c.Id == crawlId, ct);
+
     public async Task SetTaskStatusAsync(Guid crawlId, string urlHash, CrawlTaskStatus status, int attempts, string? error, CancellationToken ct)
     {
         error = Truncate(error, 2000);

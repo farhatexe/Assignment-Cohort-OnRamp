@@ -1,0 +1,251 @@
+using System.Net;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Scraper.Core.Content;
+using Scraper.Core.Crawling;
+using Scraper.Core.Sites;
+using Scraper.Core.Urls;
+using Scraper.Data;
+using Scraper.Data.Entities;
+using Scraper.Infrastructure.Fetching;
+using Scraper.Infrastructure.Queue;
+using Scraper.Infrastructure.Redis;
+using Scraper.Infrastructure.Sites;
+
+namespace Scraper.Infrastructure.Crawling;
+
+public enum JobOutcome
+{
+    /// <summary>Fetched and stored (or removed / redirected / rejected): the task is finished.</summary>
+    Done,
+
+    /// <summary>Nothing to do: duplicate delivery, robots.txt disallow, cancelled crawl.</summary>
+    Skipped,
+
+    /// <summary>Re-published with a delay (backoff, Retry-After or rate limit).</summary>
+    Retried,
+
+    /// <summary>Gave up: stored in the dead-letter table.</summary>
+    DeadLettered,
+}
+
+/// <summary>
+/// The life of one URL inside a worker:
+///   duplicate? -> robots.txt -> shared rate limit -> fetch (HTTP or browser)
+///   -> 2xx: clean, validate, store version, queue new links
+///   -> 304: unchanged, queue links of the stored version
+///   -> 404/410: mark removed      -> 3xx: queue the redirect target
+///   -> 429/5xx/timeout: retry with backoff + jitter (Retry-After wins), then dead-letter
+///   -> other 4xx: dead-letter now.
+/// Every step that writes is idempotent, so the caller can safely ack only at the very end.
+/// </summary>
+public sealed class CrawlJobProcessor(
+    CrawlStore store,
+    CrawlCoordinator coordinator,
+    IJobPublisher publisher,
+    SiteCatalog sites,
+    RobotsCache robots,
+    DomainRateLimiter rateLimiter,
+    IEnumerable<IPageFetcher> fetchers,
+    IOptions<CrawlerOptions> options,
+    ILogger<CrawlJobProcessor> logger)
+{
+    private readonly CrawlerOptions _options = options.Value;
+    private readonly RetryPolicy _retry = new(
+        options.Value.MaxAttempts,
+        TimeSpan.FromSeconds(options.Value.BaseDelaySeconds),
+        TimeSpan.FromSeconds(options.Value.MaxDelaySeconds));
+
+    public async Task<JobOutcome> ProcessAsync(CrawlJob job, bool redelivered, CancellationToken ct)
+    {
+        var crawl = await store.GetCrawlAsync(job.CrawlId, ct);
+        if (crawl is null || crawl.Status == CrawlStatus.Cancelled)
+        {
+            return JobOutcome.Skipped;
+        }
+
+        var urlHash = UrlNormalizer.Hash(job.Url);
+        var site = sites.Find(job.SiteKey);
+        if (site is null)
+        {
+            return await DeadLetterAsync(job, urlHash, job.Attempt, $"Unknown site '{job.SiteKey}'", ct);
+        }
+
+        // 1. Duplicate delivery? (at-least-once queue: the same job may arrive twice)
+        var task = await store.GetTaskAsync(job.CrawlId, urlHash, ct);
+        if (task is null)
+        {
+            await store.TryAddTaskAsync(job.CrawlId, job.Url, urlHash, job.Depth, ct);
+        }
+        else if (task.Status.IsFinal())
+        {
+            logger.LogDebug("Skipping {Url}: already {Status}", job.Url, task.Status);
+            return JobOutcome.Skipped;
+        }
+
+        // 2. robots.txt
+        var uri = new Uri(job.Url);
+        var policy = await robots.GetPolicyAsync(uri, site.RequestsPerSecond, ct);
+        if (!policy.IsAllowed(_options.UserAgent, uri.PathAndQuery))
+        {
+            logger.LogInformation("robots.txt disallows {Url}", job.Url);
+            await store.SetTaskStatusAsync(job.CrawlId, urlHash, CrawlTaskStatus.SkippedRobots, job.Attempt, "Disallowed by robots.txt", ct);
+            await store.TryCompleteCrawlAsync(job.CrawlId, ct);
+            return JobOutcome.Skipped;
+        }
+
+        // 3. Shared per-domain rate limit (Crawl-delay can only make it slower).
+        var rate = site.RequestsPerSecond;
+        if (policy.CrawlDelaySeconds(_options.UserAgent) is > 0 and var delaySeconds)
+        {
+            rate = Math.Min(rate, 1 / delaySeconds);
+        }
+
+        var turn = await rateLimiter.WaitTurnAsync(uri.Host, rate, site.Burst, TimeSpan.FromSeconds(_options.MaxRateLimitWaitSeconds), ct);
+        if (!turn.Granted)
+        {
+            // The domain is busy for a while: park the job instead of holding the worker. Not an attempt.
+            await publisher.PublishAsync(job, turn.Wait, ct);
+            return JobOutcome.Retried;
+        }
+
+        // 4. Fetch (conditional request on incremental crawls).
+        var page = await store.GetPageAsync(urlHash, ct);
+        var conditional = crawl.Mode == nameof(CrawlMode.Incremental) && page is { IsRemoved: false, CurrentVersion: > 0 };
+        var request = new FetchRequest(job.Url, conditional ? page!.ETag : null, conditional ? page!.LastModified : null);
+
+        FetchResponse response;
+        try
+        {
+            response = await Fetcher(site).FetchAsync(request, site, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutException && !ct.IsCancellationRequested)
+        {
+            return await RetryOrDeadLetterAsync(job, urlHash, $"{ex.GetType().Name}: {ex.Message}", null, ct);
+        }
+        catch (InvalidDataException ex)
+        {
+            return await DeadLetterAsync(job, urlHash, job.Attempt, ex.Message, ct);
+        }
+
+        // 5. Decide by status code.
+        var status = (HttpStatusCode)response.StatusCode;
+        JobOutcome outcome;
+        if (response.StatusCode == 304)
+        {
+            outcome = await StoreAsync(job, crawl, site, urlHash, response, cleaned: null, redelivered, ct);
+        }
+        else if (response.StatusCode is >= 200 and < 300)
+        {
+            if (!response.IsHtml || response.Html is null)
+            {
+                await store.SetTaskStatusAsync(job.CrawlId, urlHash, CrawlTaskStatus.Rejected, job.Attempt, "Not an HTML page", ct);
+                outcome = JobOutcome.Done;
+            }
+            else
+            {
+                var cleaned = HtmlCleaner.Clean(response.Html, job.Url, site);
+                outcome = await StoreAsync(job, crawl, site, urlHash, response, cleaned, redelivered, ct);
+            }
+        }
+        else if (response.StatusCode is 301 or 302 or 303 or 307 or 308 && response.Location is not null)
+        {
+            var target = UrlNormalizer.Normalize(response.Location, uri);
+            if (target is not null && site.IsInScope(target))
+            {
+                await coordinator.EnqueueAsync(crawl, target, job.Depth, ct);
+            }
+
+            await store.SetTaskStatusAsync(job.CrawlId, urlHash, CrawlTaskStatus.Redirected, job.Attempt, $"Redirect to {target}", ct);
+            outcome = JobOutcome.Done;
+        }
+        else if (status is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+        {
+            await store.MarkRemovedAsync(job.CrawlId, site.Key, job.Url, urlHash, response.StatusCode, ct);
+            outcome = JobOutcome.Done;
+        }
+        else if (RetryPolicy.IsTransient(status))
+        {
+            return await RetryOrDeadLetterAsync(job, urlHash, $"HTTP {response.StatusCode}", response.RetryAfter, ct);
+        }
+        else
+        {
+            return await DeadLetterAsync(job, urlHash, job.Attempt, $"HTTP {response.StatusCode} (not retryable)", ct);
+        }
+
+        await store.TryCompleteCrawlAsync(job.CrawlId, ct);
+        return outcome;
+    }
+
+    private async Task<JobOutcome> StoreAsync(
+        CrawlJob job, Crawl crawl, SiteDefinition site, string urlHash, FetchResponse response, CleanedPage? cleaned, bool redelivered, CancellationToken ct)
+    {
+        var result = await store.SaveFetchAsync(
+            new FetchOutcome(
+                job.CrawlId, site.Key, job.Url, urlHash, response.StatusCode, response.StatusCode == 304,
+                site.FetchMode.ToString(), DateTimeOffset.UtcNow, response.DurationMs, response.Headers,
+                response.Html, response.ETag, response.LastModified, cleaned),
+            ct);
+
+        if (result.Rejected)
+        {
+            logger.LogWarning("Rejected {Url}: {Errors}", job.Url, string.Join("; ", result.ValidationErrors));
+            return JobOutcome.Done;
+        }
+
+        logger.LogInformation("{Url} -> {Change} (v{Version})", job.Url, result.Change, result.Version);
+
+        if (job.Depth >= crawl.MaxDepth)
+        {
+            return JobOutcome.Done;
+        }
+
+        var links = cleaned?.Links.Select(l => l.TargetUrl).ToList()
+            ?? (await store.GetLatestLinksAsync(urlHash, ct)).ToList(); // 304: follow links we stored last time
+
+        var alreadySeen = new List<string>();
+        foreach (var link in links.Distinct().Where(site.IsInScope))
+        {
+            if (await coordinator.EnqueueAsync(crawl, link, job.Depth + 1, ct) == Admission.AlreadySeen)
+            {
+                alreadySeen.Add(link);
+            }
+        }
+
+        if (redelivered && alreadySeen.Count > 0)
+        {
+            // A previous worker may have died between "seen" and "published": publish those again.
+            await coordinator.RepublishQueuedAsync(crawl, alreadySeen, job.Depth + 1, ct);
+        }
+
+        return JobOutcome.Done;
+    }
+
+    private async Task<JobOutcome> RetryOrDeadLetterAsync(CrawlJob job, string urlHash, string error, TimeSpan? retryAfter, CancellationToken ct)
+    {
+        if (!_retry.CanRetry(job.Attempt))
+        {
+            return await DeadLetterAsync(job, urlHash, job.Attempt, error, ct);
+        }
+
+        var delay = _retry.NextDelay(job.Attempt, retryAfter, Random.Shared);
+        logger.LogWarning("{Url} failed ({Error}), attempt {Attempt}/{Max}; retrying in {Delay:F1}s",
+            job.Url, error, job.Attempt, _retry.MaxAttempts, delay.TotalSeconds);
+
+        await store.SetTaskStatusAsync(job.CrawlId, urlHash, CrawlTaskStatus.Retrying, job.Attempt, error, ct);
+        await publisher.PublishAsync(job with { Attempt = job.Attempt + 1, LastError = error }, delay, ct);
+        return JobOutcome.Retried;
+    }
+
+    private async Task<JobOutcome> DeadLetterAsync(CrawlJob job, string urlHash, int attempts, string error, CancellationToken ct)
+    {
+        logger.LogError("{Url} moved to the dead-letter queue after {Attempts} attempt(s): {Error}", job.Url, attempts, error);
+        await store.AddDeadLetterAsync(job.CrawlId, job.SiteKey, job.Url, urlHash, job.Depth, attempts, error, ct);
+        await store.TryCompleteCrawlAsync(job.CrawlId, ct);
+        return JobOutcome.DeadLettered;
+    }
+
+    private IPageFetcher Fetcher(SiteDefinition site) =>
+        fetchers.FirstOrDefault(f => f.Mode == site.FetchMode)
+        ?? throw new InvalidOperationException($"No fetcher for mode {site.FetchMode}");
+}

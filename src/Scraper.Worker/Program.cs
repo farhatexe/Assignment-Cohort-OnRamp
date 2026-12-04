@@ -1,4 +1,18 @@
+using Scraper.Infrastructure;
+using Scraper.Worker;
+
+// A worker is a stateless container: it shares only the queue (RabbitMQ), the database and
+// the cache (Redis) with the other workers. Scale with: docker compose up --scale worker=4
 var builder = Host.CreateApplicationBuilder(args);
 
-var host = builder.Build();
-host.Run();
+builder.Services
+    .AddScraperInfrastructure(builder.Configuration, $"worker-{Environment.MachineName}")
+    .AddCrawlerPipeline();
+
+builder.Services.AddSingleton<WorkerState>();
+builder.Services.AddHostedService<HeartbeatService>();
+builder.Services.AddHostedService<PoisonQueueWorker>();
+builder.Services.AddHostedService<CrawlWorker>();
+builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(30));
+
+builder.Build().Run();

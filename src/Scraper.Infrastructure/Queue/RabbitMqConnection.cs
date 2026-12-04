@@ -11,10 +11,14 @@ public sealed class RabbitMqConnection(string uri, string clientName) : IAsyncDi
     private readonly SemaphoreSlim _lock = new(1, 1);
     private IConnection? _connection;
 
-    public async Task<IChannel> CreateChannelAsync(bool confirms, CancellationToken ct = default)
+    /// <param name="dispatchConcurrency">How many messages this channel's consumer may handle at the same time.</param>
+    public async Task<IChannel> CreateChannelAsync(bool confirms, ushort dispatchConcurrency = 1, CancellationToken ct = default)
     {
         var connection = await GetConnectionAsync(ct);
-        var options = new CreateChannelOptions(publisherConfirmationsEnabled: confirms, publisherConfirmationTrackingEnabled: confirms);
+        var options = new CreateChannelOptions(
+            publisherConfirmationsEnabled: confirms,
+            publisherConfirmationTrackingEnabled: confirms,
+            consumerDispatchConcurrency: dispatchConcurrency);
         return await connection.CreateChannelAsync(options, ct);
     }
 
