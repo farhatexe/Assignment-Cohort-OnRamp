@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <ItemGroup>
+    <ProjectReference Include="..\Scraper.Infrastructure\Scraper.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
+

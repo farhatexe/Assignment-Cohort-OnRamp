@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Scraper.Api/Scraper.Api.csproj" />
+    <Project Path="src/Scraper.Core/Scraper.Core.csproj" />
+    <Project Path="src/Scraper.Data/Scraper.Data.csproj" />
+    <Project Path="src/Scraper.Infrastructure/Scraper.Infrastructure.csproj" />
+    <Project Path="src/Scraper.Migrations.PostgreSql/Scraper.Migrations.PostgreSql.csproj" />
+    <Project Path="src/Scraper.Migrations.SqlServer/Scraper.Migrations.SqlServer.csproj" />
+    <Project Path="src/Scraper.TestSite/Scraper.TestSite.csproj" />
+    <Project Path="src/Scraper.Web/Scraper.Web.csproj" />
+    <Project Path="src/Scraper.Worker/Scraper.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Scraper.IntegrationTests/Scraper.IntegrationTests.csproj" />
+    <Project Path="tests/Scraper.UnitTests/Scraper.UnitTests.csproj" />
+  </Folder>
+</Solution>
