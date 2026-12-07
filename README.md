@@ -19,6 +19,7 @@ Swagger ┘     │                └─ worker N ─┘
 | [docs/decisions.md](docs/decisions.md) | Technology choices and the alternatives we rejected |
 | [docs/fault-tolerance.md](docs/fault-tolerance.md) | What happens when each part fails, and how we tested it |
 | [docs/benchmark.md](docs/benchmark.md) | Speed with 1, 2, 4 and 8 workers, and where scaling stops |
+| [docs/demo.md](docs/demo.md) | 10-minute demo script covering every required scenario |
 | [docs/compliance.md](docs/compliance.md) | robots.txt, rate limits, User-Agent, per-site notes |
 
 ---
