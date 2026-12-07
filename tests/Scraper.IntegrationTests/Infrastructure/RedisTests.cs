@@ -56,11 +56,33 @@ public sealed class RedisTests(RedisFixture redis)
         var limiter = new DomainRateLimiter(connection);
         var host = $"slow-{Guid.NewGuid():N}.example";
 
-        Assert.True((await limiter.AcquireAsync(host, 0.1, 1, TimeSpan.FromSeconds(1))).Granted); // uses the only token
-        var second = await limiter.AcquireAsync(host, 0.1, 1, TimeSpan.FromSeconds(1));           // next slot is 10 s away
+        Assert.True((await limiter.TryAcquireAsync(host, 0.1, 1)).Granted); // uses the only token
+        var clock = Stopwatch.StartNew();
+        var second = await limiter.WaitTurnAsync(host, 0.1, 1, TimeSpan.FromSeconds(1), CancellationToken.None); // next token is 10 s away
 
         Assert.False(second.Granted);
         Assert.InRange(second.Wait.TotalSeconds, 9, 10.1);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), "should give up at once, not wait");
+    }
+
+    [Fact]
+    public async Task Worker_that_wakes_up_late_does_not_cause_a_burst()
+    {
+        // A worker that is paused (GC, busy machine) while others keep going must not send
+        // extra requests when it resumes: it takes its token at the moment it actually sends.
+        const double Rate = 5;
+        var host = $"late-{Guid.NewGuid():N}.example";
+        using var connection = redis.Connect();
+        var limiter = new DomainRateLimiter(connection);
+
+        Assert.True((await limiter.TryAcquireAsync(host, Rate, 1)).Granted);
+        var next = await limiter.TryAcquireAsync(host, Rate, 1);
+        Assert.False(next.Granted);                                   // the bucket is empty...
+        Assert.InRange(next.Wait.TotalMilliseconds, 100, 200); // ...and says when to come back
+
+        await Task.Delay(1000); // the "pause": far longer than the wait
+        Assert.True((await limiter.TryAcquireAsync(host, Rate, 1)).Granted);
+        Assert.False((await limiter.TryAcquireAsync(host, Rate, 1)).Granted); // burst 1: nothing saved up
     }
 
     [Fact]

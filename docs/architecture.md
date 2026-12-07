@@ -130,6 +130,10 @@ Every site has one token bucket in Redis, keyed by host. **All workers take toke
 bucket**, so adding workers never makes a site receive more requests.
 
 - A Lua script does the take-a-token step atomically and uses Redis' clock, so worker clocks do not matter.
+- A token is taken only when one is free **now**, right before the request is sent. If none is
+  free, Redis answers with the time until the next one; the worker sleeps that long and asks
+  again. A worker that wakes up late (busy machine, GC pause) just takes its token late, so late
+  workers can never send a burst together.
 - If the next free slot is within 10 s (`MaxRateLimitWaitSeconds`), the worker waits for it. If not,
   the job is parked in a delay queue. This does not count as an attempt.
 - `robots.txt` `Crawl-delay` can only lower the site's rate, never raise it.

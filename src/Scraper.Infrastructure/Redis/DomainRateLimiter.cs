@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using StackExchange.Redis;
 
 namespace Scraper.Infrastructure.Redis;
@@ -8,16 +9,18 @@ namespace Scraper.Infrastructure.Redis;
 /// because every worker takes its token from the same bucket.
 ///
 /// The Lua script runs atomically inside Redis and uses Redis' own clock (TIME), so worker
-/// clocks do not matter. If no token is free, the caller is given a reserved slot in the
-/// future (the bucket goes negative) and must wait exactly that long; if that wait is longer
-/// than <c>maxWait</c>, nothing is reserved and the caller should re-queue the job instead.
+/// clocks do not matter. A token is taken only when one is free NOW, right before the request
+/// is sent. If none is free, the script says how long until the next one; the caller sleeps that
+/// long and asks again. So a worker that wakes up late (busy machine, GC pause) simply takes its
+/// token late: late workers can never send a burst together, as they could with tokens reserved
+/// in advance.
 /// </summary>
 public sealed class DomainRateLimiter(IConnectionMultiplexer redis)
 {
+    // Returns 0 when a token was taken, otherwise the milliseconds until the next token.
     private const string Script = """
         local rate = tonumber(ARGV[1])
         local burst = tonumber(ARGV[2])
-        local maxWait = tonumber(ARGV[3])
         local t = redis.call('TIME')
         local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
         local data = redis.call('HMGET', KEYS[1], 'tokens', 'ts')
@@ -26,47 +29,57 @@ public sealed class DomainRateLimiter(IConnectionMultiplexer redis)
         if tokens == nil then tokens = burst; ts = now end
         tokens = math.min(burst, tokens + math.max(0, now - ts) * rate / 1000)
         local wait = 0
-        if tokens < 1 then
-          wait = math.ceil((1 - tokens) * 1000 / rate)
-          if wait > maxWait then
-            redis.call('HSET', KEYS[1], 'tokens', tostring(tokens), 'ts', tostring(now))
-            return -wait
-          end
+        if tokens >= 1 then
+          tokens = tokens - 1
+        else
+          wait = math.max(1, math.ceil((1 - tokens) * 1000 / rate))
         end
-        tokens = tokens - 1
         redis.call('HSET', KEYS[1], 'tokens', tostring(tokens), 'ts', tostring(now))
         redis.call('PEXPIRE', KEYS[1], 3600000)
         return wait
         """;
 
     /// <summary>
-    /// Takes a token for <paramref name="host"/>. Returns how long to wait before sending the request,
-    /// or null when the wait would exceed <paramref name="maxWait"/> (re-queue the job with that delay instead).
+    /// Takes a token for <paramref name="host"/> if one is free now. When not granted,
+    /// <see cref="RateLimitDecision.Wait"/> is the time until the next token.
     /// </summary>
-    public async Task<RateLimitDecision> AcquireAsync(string host, double requestsPerSecond, int burst, TimeSpan maxWait)
+    public async Task<RateLimitDecision> TryAcquireAsync(string host, double requestsPerSecond, int burst)
     {
-        var result = (long)await redis.GetDatabase().ScriptEvaluateAsync(
+        var wait = (long)await redis.GetDatabase().ScriptEvaluateAsync(
             Script,
             [new RedisKey($"ratelimit:{host.ToLowerInvariant()}")],
-            [requestsPerSecond, Math.Max(1, burst), (long)maxWait.TotalMilliseconds]);
+            [requestsPerSecond, Math.Max(1, burst)]);
 
-        return result < 0
-            ? new RateLimitDecision(false, TimeSpan.FromMilliseconds(-result))
-            : new RateLimitDecision(true, TimeSpan.FromMilliseconds(result));
+        return new RateLimitDecision(wait == 0, TimeSpan.FromMilliseconds(wait));
     }
 
-    /// <summary>Takes a token and sleeps until its slot; false if the slot is too far away.</summary>
+    /// <summary>
+    /// Waits until a token is taken (Granted, Wait = time spent waiting), or gives up when the
+    /// next token is further away than <paramref name="maxWait"/> allows (not Granted, Wait = time
+    /// until the next token: re-queue the job with that delay instead of holding the worker).
+    /// </summary>
     public async Task<RateLimitDecision> WaitTurnAsync(string host, double requestsPerSecond, int burst, TimeSpan maxWait, CancellationToken ct)
     {
-        var decision = await AcquireAsync(host, requestsPerSecond, burst, maxWait);
-        if (decision.Granted && decision.Wait > TimeSpan.Zero)
+        var waited = Stopwatch.StartNew();
+        while (true)
         {
+            var decision = await TryAcquireAsync(host, requestsPerSecond, burst);
+            if (decision.Granted)
+            {
+                return decision with { Wait = waited.Elapsed };
+            }
+
+            if (waited.Elapsed + decision.Wait > maxWait)
+            {
+                return decision;
+            }
+
+            // Another worker may take the token first; then we simply ask again.
             await Task.Delay(decision.Wait, ct);
         }
-
-        return decision;
     }
 }
 
-/// <param name="Granted">True: a slot was reserved, go after <paramref name="Wait"/>. False: re-queue after <paramref name="Wait"/>.</param>
+/// <param name="Granted">True: a token was taken, send the request now. False: re-queue after <paramref name="Wait"/>.</param>
+/// <param name="Wait">Granted: how long the caller waited. Not granted: time until the next token.</param>
 public readonly record struct RateLimitDecision(bool Granted, TimeSpan Wait);
