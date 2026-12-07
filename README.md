@@ -18,6 +18,7 @@ Swagger ┘     │                └─ worker N ─┘
 | [docs/data-model.md](docs/data-model.md) | Tables, versioning, idempotency, full-text search |
 | [docs/decisions.md](docs/decisions.md) | Technology choices and the alternatives we rejected |
 | [docs/fault-tolerance.md](docs/fault-tolerance.md) | What happens when each part fails, and how we tested it |
+| [docs/benchmark.md](docs/benchmark.md) | Speed with 1, 2, 4 and 8 workers, and where scaling stops |
 | [docs/compliance.md](docs/compliance.md) | robots.txt, rate limits, User-Agent, per-site notes |
 
 ---
@@ -226,6 +227,7 @@ src/
   Scraper.TestSite        local site with a catalog, JS pages, editable pages and fault scenarios
 config/sites.json         site definitions
 docker/                   entrypoint, secrets generator, SQL Server image
+scripts/                  smoke test (CI) and scaling benchmark
 ```
 
 ## 9. Troubleshooting

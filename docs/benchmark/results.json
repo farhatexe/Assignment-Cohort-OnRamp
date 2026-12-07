@@ -1,0 +1,309 @@
+{
+  "environment": {
+    "date": "2026-12-07",
+    "host": "Windows 11",
+    "hostCpu": "Intel64 Family 6 Model 186 Stepping 3, GenuineIntel",
+    "hostLogicalCpus": 12,
+    "dockerVersion": "29.10.1",
+    "dockerOs": "Docker Desktop",
+    "dockerCpus": 12,
+    "dockerMemoryGb": 19.4,
+    "database": "PostgreSQL 17",
+    "site": "testsite-catalog",
+    "siteRequestsPerSecond": 20,
+    "simulatedServerLatencyMs": 100,
+    "workerConcurrency": 1
+  },
+  "summary": [
+    {
+      "workers": 1,
+      "runs": 3,
+      "medianElapsedSeconds": 84.8,
+      "medianPagesPerMinute": 441.3,
+      "urls": 624,
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "maxBusiestOneSecondWindow": 9,
+      "speedup": 1.0
+    },
+    {
+      "workers": 2,
+      "runs": 3,
+      "medianElapsedSeconds": 42.9,
+      "medianPagesPerMinute": 871.9,
+      "urls": 624,
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "maxBusiestOneSecondWindow": 18,
+      "speedup": 1.98
+    },
+    {
+      "workers": 4,
+      "runs": 3,
+      "medianElapsedSeconds": 34.4,
+      "medianPagesPerMinute": 1087.2,
+      "urls": 624,
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "maxBusiestOneSecondWindow": 21,
+      "speedup": 2.46
+    },
+    {
+      "workers": 8,
+      "runs": 3,
+      "medianElapsedSeconds": 31.5,
+      "medianPagesPerMinute": 1189.4,
+      "urls": 624,
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "maxBusiestOneSecondWindow": 21,
+      "speedup": 2.7
+    }
+  ],
+  "runs": [
+    {
+      "workers": 1,
+      "run": 1,
+      "crawlId": "01a25196-a657-75f1-b8bc-d43e1790a539",
+      "status": "Completed",
+      "elapsedSeconds": 92.9,
+      "urls": 624,
+      "pagesPerMinute": 402.9,
+      "taskStatus": {
+        "Unchanged": 624
+      },
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "requestsReceivedBySite": 624,
+      "responsesByStatus": {
+        "200": 624
+      },
+      "busiestOneSecondWindow": 9
+    },
+    {
+      "workers": 1,
+      "run": 2,
+      "crawlId": "01a25198-1587-708d-992f-fc31a5faec54",
+      "status": "Completed",
+      "elapsedSeconds": 84.8,
+      "urls": 624,
+      "pagesPerMinute": 441.3,
+      "taskStatus": {
+        "Unchanged": 624
+      },
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "requestsReceivedBySite": 624,
+      "responsesByStatus": {
+        "200": 624
+      },
+      "busiestOneSecondWindow": 9
+    },
+    {
+      "workers": 1,
+      "run": 3,
+      "crawlId": "01a25199-6514-7d83-9e60-d17b331b6376",
+      "status": "Completed",
+      "elapsedSeconds": 81.6,
+      "urls": 624,
+      "pagesPerMinute": 459.0,
+      "taskStatus": {
+        "Unchanged": 624
+      },
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "requestsReceivedBySite": 624,
+      "responsesByStatus": {
+        "200": 624
+      },
+      "busiestOneSecondWindow": 9
+    },
+    {
+      "workers": 2,
+      "run": 1,
+      "crawlId": "01a2519a-d7b5-7f22-9956-eb71f8c8215a",
+      "status": "Completed",
+      "elapsedSeconds": 42.9,
+      "urls": 624,
+      "pagesPerMinute": 871.9,
+      "taskStatus": {
+        "Unchanged": 624
+      },
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "requestsReceivedBySite": 624,
+      "responsesByStatus": {
+        "200": 624
+      },
+      "busiestOneSecondWindow": 17
+    },
+    {
+      "workers": 2,
+      "run": 2,
+      "crawlId": "01a2519b-82e7-7076-a836-3b967f502b43",
+      "status": "Completed",
+      "elapsedSeconds": 41.2,
+      "urls": 624,
+      "pagesPerMinute": 908.4,
+      "taskStatus": {
+        "Unchanged": 624
+      },
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "requestsReceivedBySite": 624,
+      "responsesByStatus": {
+        "200": 624
+      },
+      "busiestOneSecondWindow": 18
+    },
+    {
+      "workers": 2,
+      "run": 3,
+      "crawlId": "01a2519c-2645-79af-85ee-6662e466a284",
+      "status": "Completed",
+      "elapsedSeconds": 48.2,
+      "urls": 624,
+      "pagesPerMinute": 776.8,
+      "taskStatus": {
+        "Unchanged": 624
+      },
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "requestsReceivedBySite": 624,
+      "responsesByStatus": {
+        "200": 624
+      },
+      "busiestOneSecondWindow": 17
+    },
+    {
+      "workers": 4,
+      "run": 1,
+      "crawlId": "01a2519d-1ae4-791a-b7b4-e79b1f04feab",
+      "status": "Completed",
+      "elapsedSeconds": 34.4,
+      "urls": 624,
+      "pagesPerMinute": 1087.2,
+      "taskStatus": {
+        "Unchanged": 624
+      },
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "requestsReceivedBySite": 624,
+      "responsesByStatus": {
+        "200": 624
+      },
+      "busiestOneSecondWindow": 21
+    },
+    {
+      "workers": 4,
+      "run": 2,
+      "crawlId": "01a2519d-a2bf-76eb-83ce-6e672449935c",
+      "status": "Completed",
+      "elapsedSeconds": 32.7,
+      "urls": 624,
+      "pagesPerMinute": 1144.9,
+      "taskStatus": {
+        "Unchanged": 624
+      },
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "requestsReceivedBySite": 624,
+      "responsesByStatus": {
+        "200": 624
+      },
+      "busiestOneSecondWindow": 21
+    },
+    {
+      "workers": 4,
+      "run": 3,
+      "crawlId": "01a2519e-2654-7dbc-9e07-044fd8365094",
+      "status": "Completed",
+      "elapsedSeconds": 37.4,
+      "urls": 624,
+      "pagesPerMinute": 1002.3,
+      "taskStatus": {
+        "Unchanged": 624
+      },
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "requestsReceivedBySite": 624,
+      "responsesByStatus": {
+        "200": 624
+      },
+      "busiestOneSecondWindow": 21
+    },
+    {
+      "workers": 8,
+      "run": 1,
+      "crawlId": "01a2519e-fdf7-7c3e-be85-302b22f90ce4",
+      "status": "Completed",
+      "elapsedSeconds": 33.8,
+      "urls": 624,
+      "pagesPerMinute": 1108.1,
+      "taskStatus": {
+        "Unchanged": 624
+      },
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "requestsReceivedBySite": 624,
+      "responsesByStatus": {
+        "200": 624
+      },
+      "busiestOneSecondWindow": 21
+    },
+    {
+      "workers": 8,
+      "run": 2,
+      "crawlId": "01a2519f-8633-7005-b985-d55362cf3657",
+      "status": "Completed",
+      "elapsedSeconds": 31.5,
+      "urls": 624,
+      "pagesPerMinute": 1189.4,
+      "taskStatus": {
+        "Unchanged": 624
+      },
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "requestsReceivedBySite": 624,
+      "responsesByStatus": {
+        "200": 624
+      },
+      "busiestOneSecondWindow": 21
+    },
+    {
+      "workers": 8,
+      "run": 3,
+      "crawlId": "01a251a0-0262-760b-8a6d-3d13956f8729",
+      "status": "Completed",
+      "elapsedSeconds": 31.4,
+      "urls": 624,
+      "pagesPerMinute": 1192.7,
+      "taskStatus": {
+        "Unchanged": 624
+      },
+      "retriedOrParked": 0,
+      "deadLettered": 0,
+      "unexpectedErrors": 0,
+      "requestsReceivedBySite": 624,
+      "responsesByStatus": {
+        "200": 624
+      },
+      "busiestOneSecondWindow": 21
+    }
+  ]
+}

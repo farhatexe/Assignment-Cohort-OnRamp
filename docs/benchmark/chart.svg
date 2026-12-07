@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<title id="t">Pages per minute by number of workers</title>
+<desc id="d">1 workers: 441 pages per minute; 2 workers: 872 pages per minute; 4 workers: 1087 pages per minute; 8 workers: 1189 pages per minute; site rate limit 1200 pages per minute</desc>
+<style>.surface{fill:#ffffff}.grid{stroke:#e6e6e6}.ref{stroke:#666666}.bar{fill:#257de0}.text{fill:#191919}.muted{fill:#666666}@media (prefers-color-scheme: dark){.surface{fill:#191919}.grid{stroke:#333333}.ref{stroke:#9c9c9c}.bar{fill:#338ced}.text{fill:#efefef}.muted{fill:#9c9c9c}}</style>
+<rect class="surface" width="640" height="360" rx="8"/>
+<text class="text" x="64" y="28" font-size="15" font-weight="600">Pages per minute (median of runs)</text>
+<line class="grid" x1="64" x2="616" y1="304.0" y2="304.0" stroke-width="1"/>
+<text class="muted" x="56" y="308.0" font-size="12" text-anchor="end">0</text>
+<line class="grid" x1="64" x2="616" y1="267.4" y2="267.4" stroke-width="1"/>
+<text class="muted" x="56" y="271.4" font-size="12" text-anchor="end">200</text>
+<line class="grid" x1="64" x2="616" y1="230.9" y2="230.9" stroke-width="1"/>
+<text class="muted" x="56" y="234.9" font-size="12" text-anchor="end">400</text>
+<line class="grid" x1="64" x2="616" y1="194.3" y2="194.3" stroke-width="1"/>
+<text class="muted" x="56" y="198.3" font-size="12" text-anchor="end">600</text>
+<line class="grid" x1="64" x2="616" y1="157.7" y2="157.7" stroke-width="1"/>
+<text class="muted" x="56" y="161.7" font-size="12" text-anchor="end">800</text>
+<line class="grid" x1="64" x2="616" y1="121.1" y2="121.1" stroke-width="1"/>
+<text class="muted" x="56" y="125.1" font-size="12" text-anchor="end">1000</text>
+<line class="grid" x1="64" x2="616" y1="84.6" y2="84.6" stroke-width="1"/>
+<text class="muted" x="56" y="88.6" font-size="12" text-anchor="end">1200</text>
+<line class="grid" x1="64" x2="616" y1="48.0" y2="48.0" stroke-width="1"/>
+<text class="muted" x="56" y="52.0" font-size="12" text-anchor="end">1400</text>
+<path class="bar" d="M121.0,304.0 V227.3 Q121.0,223.3 125.0,223.3 H141.0 Q145.0,223.3 145.0,227.3 V304.0 Z"/>
+<text class="text" x="133.0" y="215.3" font-size="12" text-anchor="middle">441 (×1.00)</text>
+<text class="muted" x="133.0" y="324.0" font-size="12" text-anchor="middle">1 worker</text>
+<path class="bar" d="M259.0,304.0 V148.6 Q259.0,144.6 263.0,144.6 H279.0 Q283.0,144.6 283.0,148.6 V304.0 Z"/>
+<text class="text" x="271.0" y="136.6" font-size="12" text-anchor="middle">872 (×1.98)</text>
+<text class="muted" x="271.0" y="324.0" font-size="12" text-anchor="middle">2 workers</text>
+<path class="bar" d="M397.0,304.0 V109.2 Q397.0,105.2 401.0,105.2 H417.0 Q421.0,105.2 421.0,109.2 V304.0 Z"/>
+<text class="text" x="409.0" y="97.2" font-size="12" text-anchor="middle">1087 (×2.46)</text>
+<text class="muted" x="409.0" y="324.0" font-size="12" text-anchor="middle">4 workers</text>
+<path class="bar" d="M535.0,304.0 V90.5 Q535.0,86.5 539.0,86.5 H555.0 Q559.0,86.5 559.0,90.5 V304.0 Z"/>
+<text class="text" x="547.0" y="78.5" font-size="12" text-anchor="middle">1189 (×2.70)</text>
+<text class="muted" x="547.0" y="324.0" font-size="12" text-anchor="middle">8 workers</text>
+<line class="ref" x1="64" x2="616" y1="84.6" y2="84.6" stroke-width="1.5"/>
+<text class="muted" x="72" y="78.6" font-size="12" text-anchor="start">site rate limit: 1200 requests/min</text>
+<text class="muted" x="340.0" y="348" font-size="12" text-anchor="middle">Worker containers (1 job at a time each)</text>
+</svg>
