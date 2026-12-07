@@ -143,11 +143,11 @@ bucket**, so adding workers never makes a site receive more requests.
 
 Measured on the test site:
 
-- At 20 req/s the busiest one-second window saw 21 requests.
-- At 2 req/s it saw 3.
+- At 20 req/s with 4 workers, the busiest one-second window saw 20 requests.
+- Before the 2026-12-07 change (tokens reserved in advance), it saw 21 at 20 req/s and 3 at 2 req/s.
 
-The extra request comes from timing jitter at window edges: a sliding window can catch two
-requests sent 1/rate seconds apart plus one more. The long-run rate equals the limit.
+A window can catch one request more than the limit when timing jitter moves a request across its
+edge. The long-run rate never exceeds the limit.
 
 ## Redis is not the source of truth
 

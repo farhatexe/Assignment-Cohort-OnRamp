@@ -20,6 +20,7 @@ Swagger ┘     │                └─ worker N ─┘
 | [docs/fault-tolerance.md](docs/fault-tolerance.md) | What happens when each part fails, and how we tested it |
 | [docs/benchmark.md](docs/benchmark.md) | Speed with 1, 2, 4 and 8 workers, and where scaling stops |
 | [docs/demo.md](docs/demo.md) | 10-minute demo script covering every required scenario |
+| [docs/report.md](docs/report.md) | Report source: all required sections and a requirements checklist |
 | [docs/compliance.md](docs/compliance.md) | robots.txt, rate limits, User-Agent, per-site notes |
 
 ---
@@ -205,7 +206,7 @@ dotnet test tests/Scraper.IntegrationTests
 |---|---|---|
 | `Scraper.UnitTests` | 67 | URL normalization, robots.txt, HTML cleaning, change detection, retry policy, validation |
 | `Scraper.WebTests` | 17 | Web UI pages, login, roles, anti-forgery, behaviour when the API is down |
-| `Scraper.IntegrationTests` | 67 | Real PostgreSQL, SQL Server, Redis and RabbitMQ (Testcontainers; Docker must be running): store, queue, rate limiter, API, full crawls of the test site, crash and duplicate delivery |
+| `Scraper.IntegrationTests` | 71 | Real PostgreSQL, SQL Server, Redis and RabbitMQ (Testcontainers; Docker must be running): store, queue, rate limiter, API, full crawls of the test site, crash and duplicate delivery |
 
 `scripts/smoke-test.sh` starts the stack and checks health, login and the API. It needs Bash (Git Bash on Windows).
 

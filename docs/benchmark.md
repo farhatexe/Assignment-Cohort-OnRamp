@@ -49,6 +49,9 @@ window. With `burst: 1`, requests are spaced 50 ms apart, so a window can catch 
 little network jitter can bring a 21st request into the same second. The average rate over the
 whole crawl stays at or below 20 per second: 624 requests never took less than 31.2 s.
 
+These runs were made before the rate-limiter change of 2026-12-07, after which a worker takes a
+token only at the moment it sends. A 4-worker crawl after the change peaked at exactly 20.
+
 ### Variance
 
 Runs with the same worker count differed by up to 15% (2 workers: 41.2 s to 48.2 s), because
