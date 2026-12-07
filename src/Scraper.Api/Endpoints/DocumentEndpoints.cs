@@ -1,7 +1,9 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Scraper.Api.Auth;
 using Scraper.Data;
 using Scraper.Data.Search;
+using Scraper.Infrastructure.Sites;
 
 namespace Scraper.Api.Endpoints;
 
@@ -43,6 +45,13 @@ public static class DocumentEndpoints
             .WithSummary("Outgoing links of the current version (target URL, link text, target document if crawled)")
             .Produces<IReadOnlyList<LinkInfo>>()
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        app.MapGet("/export", Export)
+            .RequireAuthorization(Policies.Viewer)
+            .WithTags("Documents")
+            .WithSummary("All documents of a site as JSON Lines (one document per line, with its older versions)")
+            .Produces<ExportedDocument>(StatusCodes.Status200OK, "application/x-ndjson")
+            .ProducesValidationProblem();
 
         app.MapGet("/search", SearchAsync)
             .RequireAuthorization(Policies.Viewer)
@@ -168,6 +177,73 @@ public static class DocumentEndpoints
 
         var result = await search.SearchAsync(q!.Trim(), string.IsNullOrWhiteSpace(site) ? null : site, page, pageSize, ct);
         return Results.Ok(result);
+    }
+
+    /// <summary>
+    /// Streams the site's documents in URL order, in batches, so memory use stays flat however
+    /// large the site is. Older versions are loaded only for documents that have them.
+    /// </summary>
+    private static IResult Export(HttpContext http, ScraperDbContext db, SiteCatalog sites, string? site = null, bool includeRemoved = false)
+    {
+        if (string.IsNullOrWhiteSpace(site) || sites.Find(site) is null)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["site"] = ["site is required and must be one of the configured sites (GET /sites)"],
+            });
+        }
+
+        return Results.Stream(
+            async stream =>
+            {
+                const int batchSize = 200;
+                var ct = http.RequestAborted;
+                var newline = "\n"u8.ToArray();
+                string? lastUrl = null;
+                while (true)
+                {
+                    var query = db.Documents.AsNoTracking().Where(d => d.SiteKey == site);
+                    if (!includeRemoved)
+                    {
+                        query = query.Where(d => !d.IsRemoved);
+                    }
+
+                    if (lastUrl is not null)
+                    {
+                        query = query.Where(d => string.Compare(d.Url, lastUrl) > 0);
+                    }
+
+                    var batch = await query.OrderBy(d => d.Url).Take(batchSize).ToListAsync(ct);
+                    if (batch.Count == 0)
+                    {
+                        break;
+                    }
+
+                    var withHistory = batch.Where(d => d.Version > 1).Select(d => d.Id).ToList();
+                    var history = (await db.DocumentVersions.AsNoTracking()
+                            .Where(v => withHistory.Contains(v.DocumentId))
+                            .OrderBy(v => v.Version)
+                            .ToListAsync(ct))
+                        .ToLookup(v => v.DocumentId);
+
+                    foreach (var d in batch)
+                    {
+                        var previous = history[d.Id]
+                            .Where(v => v.Version < d.Version)
+                            .Select(v => new VersionDetail(v.Version, v.Title, v.ContentHash, v.CrawlId, v.CrawledAt,
+                                Json.Blocks(v.BlocksJson), Json.Map(v.FieldsJson)))
+                            .ToList();
+                        var line = new ExportedDocument(d.Id, d.Url, d.SiteKey, d.Title, Json.Blocks(d.BlocksJson), Json.Map(d.FieldsJson),
+                            d.ContentHash, d.CrawledAt, d.Version, d.IsRemoved, previous);
+                        await JsonSerializer.SerializeAsync(stream, line, Json.Export, ct);
+                        await stream.WriteAsync(newline, ct);
+                    }
+
+                    lastUrl = batch[^1].Url;
+                }
+            },
+            "application/x-ndjson",
+            $"{site}.jsonl");
     }
 
     private static IResult NotFound(Guid id) => Results.Problem($"Document {id} not found.", statusCode: StatusCodes.Status404NotFound);

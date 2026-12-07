@@ -180,6 +180,7 @@ To use the API: `POST /auth/token` with `{"userName":"admin","password":"..."}` 
 | `GET /documents/{id}/versions`, `/versions/{n}` | viewer | Version history and any old version |
 | `GET /documents/{id}/links` | viewer | Outgoing links of the latest version |
 | `GET /pages/{id}/raw` | viewer | Last raw HTML, status code and headers |
+| `GET /export?site=` | viewer | All documents of a site as JSON Lines, with older versions ([format](samples/README.md)) |
 | `GET /search?q=&site=` | viewer | Full-text search with ranked, highlighted snippets |
 | `GET /stats` | viewer | Queue, workers, counters, recent crawls |
 | `GET /dlq` | admin | Failed jobs with URL, last error and attempt count |
@@ -227,7 +228,8 @@ src/
   Scraper.TestSite        local site with a catalog, JS pages, editable pages and fault scenarios
 config/sites.json         site definitions
 docker/                   entrypoint, secrets generator, SQL Server image
-scripts/                  smoke test (CI) and scaling benchmark
+scripts/                  smoke test (CI), scaling benchmark, export
+samples/                  sample export: cleaned documents as JSON Lines
 ```
 
 ## 9. Troubleshooting

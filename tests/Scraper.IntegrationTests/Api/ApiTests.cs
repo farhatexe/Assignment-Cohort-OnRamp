@@ -41,6 +41,7 @@ public sealed class ApiTests(ApiFixture api)
     [InlineData("GET", "/dlq")]
     [InlineData("POST", "/crawls")]
     [InlineData("GET", "/stats")]
+    [InlineData("GET", "/export?site=books")]
     public async Task Every_endpoint_except_health_requires_a_token(string method, string path)
     {
         var client = await api.ClientAsync();
@@ -147,6 +148,46 @@ public sealed class ApiTests(ApiFixture api)
         var raw = await viewer.GetFromJsonAsync<RawPage>($"/pages/{summary.PageId}/raw", Json);
         Assert.Contains("Price 12", raw!.RawHtml);
         Assert.Equal(200, raw.StatusCode);
+    }
+
+    [Fact]
+    public async Task Export_streams_one_document_per_line_with_its_older_versions()
+    {
+        var url = $"https://books.example/export/{Guid.NewGuid():N}";
+        await SaveAsync(url, "<h1>Emma</h1><p>Price 7</p>");
+        await SaveAsync(url, "<h1>Emma</h1><p>Price 9</p>");
+        var single = $"https://books.example/export/{Guid.NewGuid():N}";
+        await SaveAsync(single, "<h1>Persuasion</h1><p>Price 5</p>");
+
+        var viewer = await api.ClientAsync("viewer");
+        var response = await viewer.GetAsync("/export?site=books");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/x-ndjson", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("books.jsonl", response.Content.Headers.ContentDisposition!.FileName);
+        var lines = (await response.Content.ReadAsStringAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var docs = lines.Select(l => JsonSerializer.Deserialize<ExportedDocument>(l, Json)!).ToList();
+        Assert.All(docs, d => Assert.Equal("books", d.Site));
+        Assert.Equal(docs.Select(d => d.Url).Order(StringComparer.Ordinal), docs.Select(d => d.Url)); // URL order, no duplicates
+        Assert.Equal(docs.Count, docs.Select(d => d.Id).Distinct().Count());
+
+        var twoVersions = Assert.Single(docs, d => d.Url == url);
+        Assert.Equal(2, twoVersions.Version);
+        Assert.Contains(twoVersions.Blocks, b => b.Text == "Price 9");
+        var v1 = Assert.Single(twoVersions.PreviousVersions);
+        Assert.Equal(1, v1.Version);
+        Assert.Contains(v1.Blocks, b => b.Text == "Price 7");
+        Assert.Matches("^[0-9a-f]{64}$", twoVersions.ContentHash);
+
+        Assert.Empty(Assert.Single(docs, d => d.Url == single).PreviousVersions);
+    }
+
+    [Fact]
+    public async Task Export_requires_a_configured_site()
+    {
+        var viewer = await api.ClientAsync("viewer");
+        Assert.Equal(HttpStatusCode.BadRequest, (await viewer.GetAsync("/export")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await viewer.GetAsync("/export?site=nope")).StatusCode);
     }
 
     [Fact]

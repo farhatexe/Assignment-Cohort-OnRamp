@@ -39,6 +39,12 @@ public sealed record VersionDetail(
     int Version, string Title, string ContentHash, Guid CrawlId, DateTimeOffset CrawledAt,
     IReadOnlyList<ContentBlock> Blocks, IReadOnlyDictionary<string, string> Fields);
 
+// One line of an export file (JSON Lines): a document's current content plus its older versions
+// (PreviousVersions, oldest first; empty when the document has one version).
+public sealed record ExportedDocument(
+    Guid Id, string Url, string Site, string Title, IReadOnlyList<ContentBlock> Blocks, IReadOnlyDictionary<string, string> Fields,
+    string ContentHash, DateTimeOffset CrawledAt, int Version, bool IsRemoved, IReadOnlyList<VersionDetail> PreviousVersions);
+
 public sealed record LinkInfo(string TargetUrl, string Text, Guid? TargetDocumentId);
 
 public sealed record RawPage(
@@ -67,6 +73,12 @@ public sealed record Paged<T>(IReadOnlyList<T> Items, int Total, int Page, int P
 internal static class Json
 {
     public static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    /// <summary>For export files: like <see cref="Web"/>, but empty (null) properties are left out.</summary>
+    public static readonly JsonSerializerOptions Export = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
 
     public static IReadOnlyList<ContentBlock> Blocks(string json) =>
         JsonSerializer.Deserialize<List<ContentBlock>>(json, Web) ?? [];
