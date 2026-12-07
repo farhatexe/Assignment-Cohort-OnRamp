@@ -134,6 +134,8 @@ workers read the file from the mounted `./config` folder, so editing it needs on
   "startUrls": [ "http://testsite-catalog:8080/catalog" ],
   "fetchMode": "Http",                  // "Http" (static HTML) or "Browser" (JavaScript, headless Chromium)
   "waitForSelector": null,              // Browser only: wait for this element before reading the page
+  "blockedHosts": [],                   // Browser only: hosts the page may not call (analytics, telemetry)
+  "hostRequestsPerSecond": {},          // Browser only: rate for other hosts the page loads from (e.g. a script CDN)
   "maxDepth": 3,                        // link hops from a start URL
   "maxPages": 700,                      // URL budget per crawl
   "requestsPerSecond": 20,              // shared by ALL workers; robots.txt Crawl-delay can only lower it
@@ -204,7 +206,7 @@ dotnet test tests/Scraper.IntegrationTests
 
 | Project | Tests | What |
 |---|---|---|
-| `Scraper.UnitTests` | 67 | URL normalization, robots.txt, HTML cleaning, change detection, retry policy, validation |
+| `Scraper.UnitTests` | 79 | URL normalization, robots.txt, HTML cleaning, change detection, retry policy, validation, browser sub-requests |
 | `Scraper.WebTests` | 17 | Web UI pages, login, roles, anti-forgery, behaviour when the API is down |
 | `Scraper.IntegrationTests` | 71 | Real PostgreSQL, SQL Server, Redis and RabbitMQ (Testcontainers; Docker must be running): store, queue, rate limiter, API, full crawls of the test site, crash and duplicate delivery |
 

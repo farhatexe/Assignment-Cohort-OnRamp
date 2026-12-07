@@ -137,14 +137,22 @@ bucket**, so adding workers never makes a site receive more requests.
 - If the next free slot is within 10 s (`MaxRateLimitWaitSeconds`), the worker waits for it. If not,
   the job is parked in a delay queue. This does not count as an attempt.
 - `robots.txt` `Crawl-delay` can only lower the site's rate, never raise it.
-- **Browser sites:** the page itself and every script or XHR request it makes take a token when they
-  leave the browser. Images, fonts, media and stylesheets are blocked, so they cost nothing.
+- **Browser sites:** the page itself and every script or XHR request it makes take a token from
+  their host's bucket when they leave the browser. To keep that number small:
+  - images, fonts, media and stylesheets are blocked;
+  - hosts in the site's `blockedHosts` (analytics, telemetry) are never contacted;
+  - each worker keeps the script files it downloaded in memory and serves them to later pages
+    without a request. A JavaScript app that loads 80 script files per page costs 80 requests on
+    the worker's first page, then only the page and its data requests.
+  A host that serves only scripts (a CDN) can get its own rate in `hostRequestsPerSecond`.
 - `burst` is 1 for every site, so requests are spread evenly.
 
 Measured on the test site:
 
 - At 20 req/s with 4 workers, the busiest one-second window saw 20 requests.
 - Before the 2026-12-07 change (tokens reserved in advance), it saw 21 at 20 req/s and 3 at 2 req/s.
+- A crawl of the 31 JavaScript test pages with 2 workers downloaded `app.js` twice (once per
+  worker), not 31 times, and sent nothing to the blocked `testsite-tracker` host.
 
 A window can catch one request more than the limit when timing jitter moves a request across its
 edge. The long-run rate never exceeds the limit.

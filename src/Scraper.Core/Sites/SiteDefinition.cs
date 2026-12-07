@@ -31,6 +31,18 @@ public sealed class SiteDefinition
     /// <summary>Browser mode only: wait for this selector before reading the DOM.</summary>
     public string? WaitForSelector { get; init; }
 
+    /// <summary>
+    /// Browser mode only: hosts the page may not contact (analytics, telemetry). Their requests
+    /// are never sent. A host also blocks its subdomains.
+    /// </summary>
+    public List<string> BlockedHosts { get; init; } = [];
+
+    /// <summary>
+    /// Browser mode only: requests per second for other hosts the page loads from, for example
+    /// a CDN that serves the site's scripts. Hosts not listed get <see cref="RequestsPerSecond"/>.
+    /// </summary>
+    public Dictionary<string, double> HostRequestsPerSecond { get; init; } = [];
+
     public int MaxDepth { get; init; } = 3;
 
     public int MaxPages { get; init; } = 200;
@@ -62,6 +74,21 @@ public sealed class SiteDefinition
 
     public IEnumerable<string> EffectiveHosts() =>
         AllowedHosts.Count > 0 ? AllowedHosts : StartUrls.Select(u => new Uri(u).Host).Distinct();
+
+    /// <summary>Is this host (or a parent domain of it) in <see cref="BlockedHosts"/>?</summary>
+    public bool IsBlockedHost(string host) =>
+        BlockedHosts.Any(b => host.Equals(b, StringComparison.OrdinalIgnoreCase) ||
+                              host.EndsWith("." + b, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The rate for a request the browser page sends to <paramref name="host"/>: the value in
+    /// <see cref="HostRequestsPerSecond"/> if the host is listed, otherwise <paramref name="pageRate"/>
+    /// (the site's rate, already lowered by robots.txt Crawl-delay).
+    /// </summary>
+    public double RateForHost(string host, double pageRate) =>
+        HostRequestsPerSecond.FirstOrDefault(h => h.Key.Equals(host, StringComparison.OrdinalIgnoreCase)) is { Key: not null } entry
+            ? entry.Value
+            : pageRate;
 
     /// <summary>Is this URL inside the crawl scope (domain + include/exclude rules)?</summary>
     public bool IsInScope(string normalizedUrl)

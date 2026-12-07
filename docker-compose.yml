@@ -90,7 +90,8 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  # Our local test site: one container, four host names (one per site in config/sites.json).
+  # Our local test site: one container, five host names (one per site in config/sites.json,
+  # plus testsite-tracker, a fake analytics host that the JavaScript site calls and the config blocks).
   testsite:
     build: { context: ., args: { PROJECT: Scraper.TestSite } }
     ports:
@@ -99,7 +100,7 @@ services:
       - testsite-pages:/app/pages # edited during the versioning demo
     networks:
       default:
-        aliases: [testsite-catalog, testsite-js, testsite-pages, testsite-faults]
+        aliases: [testsite-catalog, testsite-js, testsite-pages, testsite-faults, testsite-tracker]
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /robots.txt HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
       interval: 5s

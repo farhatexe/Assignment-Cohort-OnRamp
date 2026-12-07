@@ -165,12 +165,15 @@ public sealed class HttpPageFetcher(IHttpClientFactory factory, IOptions<Crawler
 /// The browser runs in its own container (Playwright run-server); workers connect over WebSocket.
 /// Images, fonts, media and stylesheets are blocked so one page view costs the site as few
 /// requests as possible; scripts and XHR are allowed because the content needs them.
+/// Requests to the site's <c>blockedHosts</c> (analytics, telemetry) are never sent, and script
+/// files are kept in memory (<see cref="ScriptCache"/>) so later pages do not download them again.
 /// </summary>
 public sealed class BrowserPageFetcher(IOptions<CrawlerOptions> options, DomainRateLimiter rateLimiter) : IPageFetcher, IAsyncDisposable
 {
     private static readonly HashSet<string> BlockedResources = ["image", "font", "media", "stylesheet"];
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(30);
     private readonly SemaphoreSlim _lock = new(1, 1);
+    private readonly ScriptCache _scripts = new();
     private IPlaywright? _playwright;
     private IBrowser? _browser;
 
@@ -188,18 +191,27 @@ public sealed class BrowserPageFetcher(IOptions<CrawlerOptions> options, DomainR
         await page.RouteAsync("**/*", async route =>
         {
             var sub = route.Request;
-            if (BlockedResources.Contains(sub.ResourceType))
+            var hasUri = Uri.TryCreate(sub.Url, UriKind.Absolute, out var subUri);
+            if (BlockedResources.Contains(sub.ResourceType) || (hasUri && site.IsBlockedHost(subUri!.Host)))
             {
                 await route.AbortAsync();
                 return;
             }
 
-            // Every request the browser sends, the page itself and everything it loads on its own
-            // (scripts, XHR/fetch), takes a token from the domain's shared bucket right before it
-            // leaves. So the site's limit counts ALL requests, at the moment they are sent.
-            if (Uri.TryCreate(sub.Url, UriKind.Absolute, out var subUri))
+            // A script an earlier page already loaded: served from memory, no request sent.
+            var isScript = sub.ResourceType == "script" && sub.Method == "GET";
+            if (isScript && _scripts.TryGet(sub.Url, out var cached))
             {
-                var turn = await rateLimiter.WaitTurnAsync(subUri.Host, request.RequestsPerSecond, site.Burst,
+                await route.FulfillAsync(new RouteFulfillOptions { Status = cached.Status, Headers = cached.Headers, BodyBytes = cached.Body });
+                return;
+            }
+
+            // Every request the browser sends, the page itself and everything it loads on its own
+            // (scripts, XHR/fetch), takes a token from its host's shared bucket right before it
+            // leaves. So each host's limit counts ALL requests, at the moment they are sent.
+            if (hasUri)
+            {
+                var turn = await rateLimiter.WaitTurnAsync(subUri!.Host, site.RateForHost(subUri.Host, request.RequestsPerSecond), site.Burst,
                     TimeSpan.FromSeconds(options.Value.MaxRateLimitWaitSeconds), ct);
                 if (!turn.Granted)
                 {
@@ -211,6 +223,12 @@ public sealed class BrowserPageFetcher(IOptions<CrawlerOptions> options, DomainR
                     await route.AbortAsync(); // a sub-request: the page fails or times out and is retried
                     return;
                 }
+            }
+
+            if (isScript)
+            {
+                await FetchScriptAsync(route, timeout);
+                return;
             }
 
             await route.ContinueAsync();
@@ -249,6 +267,31 @@ public sealed class BrowserPageFetcher(IOptions<CrawlerOptions> options, DomainR
 
             throw new HttpRequestException("Browser fetch failed: " + ex.Message, ex);
         }
+    }
+
+    /// <summary>Sends a script request ourselves, keeps the response in the cache, and hands it to the page.</summary>
+    private async Task FetchScriptAsync(IRoute route, float timeout)
+    {
+        IAPIResponse response;
+        byte[] body;
+        try
+        {
+            response = await route.FetchAsync(new RouteFetchOptions { Timeout = timeout });
+            body = await response.BodyAsync();
+        }
+        catch (PlaywrightException)
+        {
+            await route.AbortAsync(); // network error: the page fails or times out and is retried
+            return;
+        }
+
+        _scripts.TryAdd(route.Request.Url, response.Status, response.Headers, body);
+        await route.FulfillAsync(new RouteFulfillOptions
+        {
+            Status = response.Status,
+            Headers = ScriptCache.Cleaned(response.Headers),
+            BodyBytes = body,
+        });
     }
 
     /// <summary>

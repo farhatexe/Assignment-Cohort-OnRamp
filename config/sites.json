@@ -29,6 +29,7 @@
     "startUrls": [ "http://testsite-js:8080/js/" ],
     "fetchMode": "Browser",
     "waitForSelector": "#app[data-ready]",
+    "blockedHosts": [ "testsite-tracker" ],
     "maxDepth": 2,
     "maxPages": 50,
     "requestsPerSecond": 2,
