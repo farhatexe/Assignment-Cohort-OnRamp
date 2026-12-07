@@ -1,0 +1,22 @@
+# Technology decisions
+
+Each choice lists the main reason for it and one alternative we rejected.
+
+| Area | Choice | Why | Rejected alternative | Why not |
+|---|---|---|---|---|
+| Language and runtime | **.NET 10**, ASP.NET Core | Required by the assignment. One language for API, UI, workers and tests. Strong async I/O. | Python + Scrapy | A great crawler framework, but it would split the code base into two languages. |
+| Work queue | **RabbitMQ 4, quorum queue** | Per-message ack, redelivery when a consumer dies, `x-delivery-limit` for poison messages, publisher confirms. Exactly the at-least-once contract we need. | Redis lists / streams | Simpler, but we would build ack, redelivery and poison handling ourselves, and Redis is not as durable. |
+| Retry delays | **TTL delay queues** (`crawl.retry.5s/30s/2m/10m`) that dead-letter back to the main queue | The worker is free while a job waits. Works with the stock RabbitMQ image. | `rabbitmq-delayed-message-exchange` plugin | Not in the official image, and its delayed messages are kept on one node only. |
+| Shared crawl state | **Redis** (Lua token bucket, sets, keys with TTL) | Atomic operations in well under 1 ms, shared by all workers. Losing it is safe (see architecture). | Database table with row locks | Every request of every worker would lock the same row. Too slow for 20 req/s and up. |
+| Database access | **EF Core 10** with Npgsql and SqlServer providers, one migrations project each | One model and one data layer for both databases. The provider is chosen in configuration. | Dapper with hand-written SQL | Fast, but every query would be written and tested twice. |
+| Default database | **PostgreSQL 17** | Light container, built-in full-text search with ranking and snippets. | SQL Server as default | Fully supported, but needs about 2 GB of memory and a custom image for Full-Text Search. |
+| Search | **Database full-text search** (`tsvector` + GIN, SQL Server `FULLTEXT`) | No extra service. Results always match the stored data, with no second store to keep in sync. | Elasticsearch / OpenSearch | Better relevance tuning, but one more heavy container to run and to keep in sync. |
+| HTML parsing | **AngleSharp** | Standards-compliant HTML5 parser with CSS selectors, which `sites.json` uses for content and fields. | HtmlAgilityPack | Lenient parser, but XPath-first. CSS selectors need an extra package. |
+| JavaScript sites | **Playwright** in a **separate browser container** (`run-server`), connected over WebSocket | Worker images stay small. One shared Chromium. Network routing lets us block images and rate-limit every request. | Chromium inside every worker | About 400 MB more per worker image and one browser per worker, even for HTTP-only sites. |
+| Change detection | **SHA-256 of the cleaned content**, plus ETag / Last-Modified | Markup noise (ads, timestamps) does not create versions. A 304 avoids downloading at all. | Hash of the raw HTML | Almost every fetch would look "changed". |
+| API auth | **JWT bearer tokens**, roles admin / viewer | Stateless, works for both the UI and API clients, standard in Swagger. | Static API keys | No expiry and no roles without building them ourselves. |
+| Web UI | **Razor Pages** that call the API with the user's JWT | Server-rendered, no JavaScript build step. The UI has no database access, so the API is the only gate. | React single-page app | A second toolchain (Node, bundler) for a small admin UI. |
+| Deployment | **Docker Compose**, one Dockerfile with `ARG PROJECT` | One command to start. `--scale worker=N` is the scaling story. Same images in CI. | Kubernetes (kind / minikube) | Real autoscaling, but too much setup for reviewers to run locally. |
+| Secrets | **Generated on first start** into a Docker volume; `.env` overrides | Nothing secret in git. Works with zero setup. | Fixed default passwords in `docker-compose.yml` | Easy, but the defaults end up being used for real. |
+| Integration tests | **Testcontainers** (real PostgreSQL, SQL Server, Redis, RabbitMQ) | Tests the real SQL, unique keys, full-text search and queue behaviour. | EF Core InMemory provider and mocks | Does not enforce unique keys or run SQL, which are the parts most likely to break. |
+| CI | **GitHub Actions**: lint + build + unit/web tests, integration tests, container build + smoke test | Runs where the code lives. Ubuntu runners have Docker for Testcontainers. | Azure DevOps Pipelines | Works as well, but means a second place to manage the project. |
