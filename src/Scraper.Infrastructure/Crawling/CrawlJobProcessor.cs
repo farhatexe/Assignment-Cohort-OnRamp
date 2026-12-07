@@ -101,23 +101,30 @@ public sealed class CrawlJobProcessor(
             rate = Math.Min(rate, 1 / delaySeconds);
         }
 
-        var turn = await rateLimiter.WaitTurnAsync(uri.Host, rate, site.Burst, TimeSpan.FromSeconds(_options.MaxRateLimitWaitSeconds), ct);
-        if (!turn.Granted)
+        // The browser fetcher takes its tokens itself, right as each request leaves the browser
+        // (the page and everything it loads), so its timing is exact.
+        if (site.FetchMode == FetchMode.Http)
         {
-            // The domain is busy for a while: park the job instead of holding the worker. Not an attempt.
-            await publisher.PublishAsync(job, turn.Wait, ct);
-            return JobOutcome.Retried;
+            var turn = await rateLimiter.WaitTurnAsync(uri.Host, rate, site.Burst, TimeSpan.FromSeconds(_options.MaxRateLimitWaitSeconds), ct);
+            if (!turn.Granted)
+            {
+                return await ParkAsync(job, turn.Wait, ct);
+            }
         }
 
         // 4. Fetch (conditional request on incremental crawls).
         var page = await store.GetPageAsync(urlHash, ct);
         var conditional = crawl.Mode == nameof(CrawlMode.Incremental) && page is { IsRemoved: false, CurrentVersion: > 0 };
-        var request = new FetchRequest(job.Url, conditional ? page!.ETag : null, conditional ? page!.LastModified : null);
+        var request = new FetchRequest(job.Url, conditional ? page!.ETag : null, conditional ? page!.LastModified : null, rate);
 
         FetchResponse response;
         try
         {
             response = await Fetcher(site).FetchAsync(request, site, ct);
+        }
+        catch (RateLimitedException ex)
+        {
+            return await ParkAsync(job, ex.Wait, ct);
         }
         catch (InvalidDataException ex)
         {
@@ -177,6 +184,13 @@ public sealed class CrawlJobProcessor(
 
         await store.TryCompleteCrawlAsync(job.CrawlId, ct);
         return outcome;
+    }
+
+    /// <summary>The domain is busy for a while: park the job instead of holding the worker. Not an attempt.</summary>
+    private async Task<JobOutcome> ParkAsync(CrawlJob job, TimeSpan wait, CancellationToken ct)
+    {
+        await publisher.PublishAsync(job, wait, ct);
+        return JobOutcome.Retried;
     }
 
     private async Task<JobOutcome> StoreAsync(

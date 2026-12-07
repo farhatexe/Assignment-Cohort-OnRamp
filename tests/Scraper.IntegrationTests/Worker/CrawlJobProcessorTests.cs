@@ -110,6 +110,30 @@ public sealed class CrawlJobProcessorTests(PostgresFixture db, RedisFixture redi
     }
 
     [Fact]
+    public async Task Fetcher_failure_is_retried_with_backoff_then_dead_lettered()
+    {
+        // Not a network error: e.g. the browser service is down or its driver cannot start.
+        // It must not escape the retry logic (it once caused a tight redelivery loop).
+        await using var h = new ProcessorHarness(db, redis, maxAttempts: 3);
+        h.Web.Route("/", _ => throw new InvalidOperationException("driver could not start"));
+        var crawl = await h.StartCrawlAsync();
+        var job = h.Published.Jobs.Single().Job;
+
+        var outcomes = new List<JobOutcome>();
+        for (var i = 0; i < 3; i++)
+        {
+            outcomes.Add(await h.ProcessAsync(job));
+            job = h.Published.Jobs.Last().Job;
+        }
+
+        Assert.Equal([JobOutcome.Retried, JobOutcome.Retried, JobOutcome.DeadLettered], outcomes);
+        Assert.All(h.Published.Jobs.Skip(1), j => Assert.True(j.Delay > TimeSpan.Zero, "retries must wait (backoff)"));
+        var dead = await h.QueryAsync(c => c.DeadLetters.SingleAsync(d => d.CrawlId == crawl.Id));
+        Assert.Equal(3, dead.Attempts);
+        Assert.Contains("InvalidOperationException: driver could not start", dead.LastError, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Robots_disallowed_url_is_never_fetched()
     {
         await using var h = new ProcessorHarness(db, redis);

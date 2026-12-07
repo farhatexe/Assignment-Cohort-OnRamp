@@ -5,12 +5,41 @@ using Microsoft.Extensions.Options;
 using Microsoft.Playwright;
 using Scraper.Core.Crawling;
 using Scraper.Core.Sites;
+using Scraper.Infrastructure.Redis;
 
 namespace Scraper.Infrastructure.Fetching;
 
+/// <param name="Url">The page to fetch.</param>
 /// <param name="ETag">Validator from the previous fetch (incremental crawls only).</param>
 /// <param name="LastModified">Validator from the previous fetch (incremental crawls only).</param>
-public sealed record FetchRequest(string Url, string? ETag, string? LastModified);
+/// <param name="RequestsPerSecond">The domain's effective rate (site limit, lowered by robots.txt Crawl-delay).</param>
+public sealed record FetchRequest(string Url, string? ETag, string? LastModified, double RequestsPerSecond);
+
+/// <summary>
+/// The domain's shared rate limit has no free slot soon enough. The job is parked and tried
+/// again later; this does not count as a failed attempt.
+/// </summary>
+public sealed class RateLimitedException : Exception
+{
+    public RateLimitedException()
+    {
+    }
+
+    public RateLimitedException(string message)
+        : base(message)
+    {
+    }
+
+    public RateLimitedException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+
+    public RateLimitedException(TimeSpan wait)
+        : base($"Rate limited: next slot in {wait.TotalSeconds:0.0}s") => Wait = wait;
+
+    public TimeSpan Wait { get; }
+}
 
 public sealed record FetchResponse(
     int StatusCode,
@@ -137,9 +166,10 @@ public sealed class HttpPageFetcher(IHttpClientFactory factory, IOptions<Crawler
 /// Images, fonts, media and stylesheets are blocked so one page view costs the site as few
 /// requests as possible; scripts and XHR are allowed because the content needs them.
 /// </summary>
-public sealed class BrowserPageFetcher(IOptions<CrawlerOptions> options) : IPageFetcher, IAsyncDisposable
+public sealed class BrowserPageFetcher(IOptions<CrawlerOptions> options, DomainRateLimiter rateLimiter) : IPageFetcher, IAsyncDisposable
 {
     private static readonly HashSet<string> BlockedResources = ["image", "font", "media", "stylesheet"];
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(30);
     private readonly SemaphoreSlim _lock = new(1, 1);
     private IPlaywright? _playwright;
     private IBrowser? _browser;
@@ -148,14 +178,43 @@ public sealed class BrowserPageFetcher(IOptions<CrawlerOptions> options) : IPage
 
     public async Task<FetchResponse> FetchAsync(FetchRequest request, SiteDefinition site, CancellationToken ct)
     {
-        var browser = await GetBrowserAsync();
+        var browser = await GetBrowserAsync(ct);
         var timeout = options.Value.RequestTimeoutSeconds * 1000f;
         var clock = Stopwatch.StartNew();
 
         await using var context = await browser.NewContextAsync(new BrowserNewContextOptions { UserAgent = options.Value.UserAgent });
         var page = await context.NewPageAsync();
-        await page.RouteAsync("**/*", route =>
-            BlockedResources.Contains(route.Request.ResourceType) ? route.AbortAsync() : route.ContinueAsync());
+        TimeSpan? parkFor = null;
+        await page.RouteAsync("**/*", async route =>
+        {
+            var sub = route.Request;
+            if (BlockedResources.Contains(sub.ResourceType))
+            {
+                await route.AbortAsync();
+                return;
+            }
+
+            // Every request the browser sends, the page itself and everything it loads on its own
+            // (scripts, XHR/fetch), takes a token from the domain's shared bucket right before it
+            // leaves. So the site's limit counts ALL requests, at the moment they are sent.
+            if (Uri.TryCreate(sub.Url, UriKind.Absolute, out var subUri))
+            {
+                var turn = await rateLimiter.WaitTurnAsync(subUri.Host, request.RequestsPerSecond, site.Burst,
+                    TimeSpan.FromSeconds(options.Value.MaxRateLimitWaitSeconds), ct);
+                if (!turn.Granted)
+                {
+                    if (sub.IsNavigationRequest)
+                    {
+                        parkFor = turn.Wait; // the page itself: park the whole job
+                    }
+
+                    await route.AbortAsync(); // a sub-request: the page fails or times out and is retried
+                    return;
+                }
+            }
+
+            await route.ContinueAsync();
+        });
 
         try
         {
@@ -183,18 +242,28 @@ public sealed class BrowserPageFetcher(IOptions<CrawlerOptions> options) : IPage
         }
         catch (PlaywrightException ex) // timeouts arrive as System.TimeoutException and pass through as transient
         {
+            if (parkFor is { } wait)
+            {
+                throw new RateLimitedException(wait);
+            }
+
             throw new HttpRequestException("Browser fetch failed: " + ex.Message, ex);
         }
     }
 
-    private async Task<IBrowser> GetBrowserAsync()
+    /// <summary>
+    /// Connects once and reuses the connection. Starting the driver and connecting are both
+    /// time-limited: if either hangs (driver cannot start, browser service down), the fetch
+    /// fails with a TimeoutException and the job is retried instead of blocking the worker.
+    /// </summary>
+    private async Task<IBrowser> GetBrowserAsync(CancellationToken ct)
     {
         if (_browser is { IsConnected: true })
         {
             return _browser;
         }
 
-        await _lock.WaitAsync();
+        await _lock.WaitAsync(ct);
         try
         {
             if (_browser is { IsConnected: true })
@@ -202,9 +271,21 @@ public sealed class BrowserPageFetcher(IOptions<CrawlerOptions> options) : IPage
                 return _browser;
             }
 
-            _playwright ??= await Playwright.CreateAsync();
-            _browser = await _playwright.Chromium.ConnectAsync(options.Value.BrowserWsEndpoint);
-            return _browser;
+            try
+            {
+                _playwright ??= await Playwright.CreateAsync().WaitAsync(ConnectTimeout, ct);
+                _browser = await _playwright.Chromium
+                    .ConnectAsync(options.Value.BrowserWsEndpoint, new BrowserTypeConnectOptions { Timeout = (float)ConnectTimeout.TotalMilliseconds })
+                    .WaitAsync(ConnectTimeout, ct);
+                return _browser;
+            }
+            catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
+            {
+                // Start from scratch next time: the driver process may be dead.
+                _playwright?.Dispose();
+                _playwright = null;
+                throw new TimeoutException($"Browser service not reachable at {options.Value.BrowserWsEndpoint}: {ex.Message}", ex);
+            }
         }
         finally
         {

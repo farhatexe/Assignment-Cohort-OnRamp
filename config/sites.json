@@ -12,7 +12,7 @@
     "maxDepth": 3,
     "maxPages": 700,
     "requestsPerSecond": 20,
-    "burst": 5,
+    "burst": 1,
     "includePatterns": [ "://[^/]+/catalog" ],
     "contentSelector": "main",
     "fields": {
@@ -32,7 +32,7 @@
     "maxDepth": 2,
     "maxPages": 50,
     "requestsPerSecond": 2,
-    "burst": 2,
+    "burst": 1,
     "includePatterns": [ "://[^/]+/js(/items/\\d+)?$" ],
     "contentSelector": "#app",
     "fields": {
@@ -48,7 +48,7 @@
     "maxDepth": 2,
     "maxPages": 50,
     "requestsPerSecond": 2,
-    "burst": 2,
+    "burst": 1,
     "includePatterns": [ "://[^/]+/pages" ],
     "contentSelector": "main",
     "complianceNotes": "Our own local test server; no third-party site is contacted."
@@ -61,7 +61,7 @@
     "maxDepth": 2,
     "maxPages": 50,
     "requestsPerSecond": 2,
-    "burst": 2,
+    "burst": 1,
     "includePatterns": [ "://[^/]+/(faults|private)" ],
     "contentSelector": "main",
     "complianceNotes": "Our own local test server; no third-party site is contacted."
