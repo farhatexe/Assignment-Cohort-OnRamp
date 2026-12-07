@@ -19,8 +19,15 @@ WORKDIR /app
 COPY --from=build /app .
 COPY config/ config/
 COPY --chmod=755 docker/entrypoint.sh /entrypoint.sh
-# The test site's editable pages are changed during the versioning demo.
-RUN if [ -d pages ]; then chown -R app:app pages; fi
+# Worker: the .NET Playwright client starts its Node.js driver even when it only connects to
+# the remote browser service. That driver needs libatomic1 (not in this slim image), and
+# NuGet drops its execute bit.
+# Test site: its editable pages are changed during the versioning demo.
+RUN if [ -d .playwright ]; then \
+        apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/* \
+        && chmod +x .playwright/node/*/node; \
+    fi \
+ && if [ -d pages ]; then chown -R app:app pages; fi
 USER app
 EXPOSE 8080
 ENTRYPOINT ["/entrypoint.sh"]

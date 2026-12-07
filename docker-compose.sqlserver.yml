@@ -7,7 +7,7 @@ services:
 
   sqlserver:
     build: docker/sqlserver # SQL Server 2022 + Full-Text Search
-    entrypoint: ["/bin/sh", "-c", ". /secrets/env && export MSSQL_SA_PASSWORD=$$SQLSERVER_PASSWORD && exec /opt/mssql/bin/permissions_check.sh /opt/mssql/bin/sqlservr"]
+    entrypoint: ["/bin/sh", "-c", ". /secrets/env && export MSSQL_SA_PASSWORD=$$SQLSERVER_PASSWORD && exec /opt/mssql/bin/launch_sqlservr.sh /opt/mssql/bin/sqlservr"]
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer

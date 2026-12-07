@@ -10,7 +10,7 @@ if [ -f /secrets/env ]; then
     if [ "${Database__Provider:-PostgreSql}" = "SqlServer" ]; then
         : "${ConnectionStrings__Scraper:=Server=sqlserver;Database=scraper;User Id=sa;Password=${SQLSERVER_PASSWORD};TrustServerCertificate=True}"
     else
-        : "${ConnectionStrings__Scraper:=Host=postgres;Database=scraper;Username=scraper;Password=${POSTGRES_PASSWORD}}"
+        : "${ConnectionStrings__Scraper:=Host=postgres;Database=scraper;Username=scraper;Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable}"
     fi
     : "${ConnectionStrings__RabbitMq:=amqp://scraper:${RABBITMQ_PASSWORD}@rabbitmq:5672/}"
     : "${ConnectionStrings__Redis:=redis:6379,password=${REDIS_PASSWORD},abortConnect=false}"

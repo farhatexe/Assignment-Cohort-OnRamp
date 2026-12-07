@@ -51,7 +51,8 @@ public static class TestSiteSetup
             }
 
             await next(context);
-            if (!isControl)
+            // Docker's healthcheck sends no Host header: keep it out of the crawler's request log.
+            if (!isControl && context.Request.Host.HasValue)
             {
                 log.Add(context);
             }
