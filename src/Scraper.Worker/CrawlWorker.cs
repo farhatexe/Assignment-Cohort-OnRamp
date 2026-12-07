@@ -82,6 +82,12 @@ public sealed class CrawlWorker(
     private async Task<bool> HandleAsync(Core.Crawling.CrawlJob job, RabbitMQ.Client.Events.BasicDeliverEventArgs delivery, CancellationToken ct)
     {
         state.Begin(job.Url);
+        if (delivery.Redelivered)
+        {
+            // RabbitMQ gives the job back when a worker died or stopped before acking it.
+            logger.LogWarning("Redelivered job {Url}: the worker that had it did not finish, processing it again", job.Url);
+        }
+
         var failed = true;
         try
         {
