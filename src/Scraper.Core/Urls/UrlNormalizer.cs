@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Scraper.Core.Urls;
 
@@ -7,10 +8,11 @@ namespace Scraper.Core.Urls;
 /// Turns any href found on a page into one canonical absolute URL, so the same page
 /// is never crawled twice under two spellings.
 /// Rules: resolve relative links, http/https only, lower-case scheme and host, drop default
-/// ports, drop the #fragment, drop tracking parameters, sort the query string, and remove
-/// a trailing slash (except for the root path).
+/// ports, drop the #fragment, drop tracking parameters, sort the query string, spell a space
+/// in the query one way (`+` and `%20` mean the same there), upper-case percent-escapes, and
+/// remove a trailing slash (except for the root path).
 /// </summary>
-public static class UrlNormalizer
+public static partial class UrlNormalizer
 {
     private static readonly HashSet<string> TrackingParameters = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -93,11 +95,18 @@ public static class UrlNormalizer
             .Split('&', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Split('=', 2))
             .Where(p => !IsTracking(p[0]))
-            .Select(p => p.Length == 2 ? $"{p[0]}={p[1]}" : p[0])
+            .Select(p => p.Length == 2 ? $"{CanonicalComponent(p[0])}={CanonicalComponent(p[1])}" : CanonicalComponent(p[0]))
             .OrderBy(p => p, StringComparer.Ordinal);
 
         return string.Join('&', pairs);
     }
+
+    // In a query string "+" and "%20" both mean a space, and "%2c" and "%2C" are the same byte.
+    private static string CanonicalComponent(string value) =>
+        PercentEscape().Replace(value.Replace("+", "%20", StringComparison.Ordinal), m => m.Value.ToUpperInvariant());
+
+    [GeneratedRegex("%[0-9a-fA-F]{2}")]
+    private static partial Regex PercentEscape();
 
     private static bool IsTracking(string name) =>
         name.StartsWith("utm_", StringComparison.OrdinalIgnoreCase) || TrackingParameters.Contains(name);

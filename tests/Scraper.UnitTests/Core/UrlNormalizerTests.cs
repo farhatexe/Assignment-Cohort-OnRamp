@@ -45,6 +45,18 @@ public class UrlNormalizerTests
         Assert.Equal(64, UrlNormalizer.Hash(a).Length);
     }
 
+    [Theory]
+    [InlineData("https://ocw.mit.edu/search/?t=Social+Science")]
+    [InlineData("https://ocw.mit.edu/search/?t=Social%20Science")]
+    public void A_space_in_the_query_is_spelled_one_way(string url) =>
+        Assert.Equal("https://ocw.mit.edu/search?t=Social%20Science", UrlNormalizer.Normalize(url));
+
+    [Fact]
+    public void Percent_escapes_are_upper_cased() =>
+        Assert.Equal(
+            UrlNormalizer.Normalize("https://example.com/s?t=Atomic%2C%20Optics"),
+            UrlNormalizer.Normalize("https://example.com/s?t=Atomic%2c+Optics"));
+
     [Fact]
     public void Path_case_is_preserved()
     {

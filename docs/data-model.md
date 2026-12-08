@@ -165,6 +165,14 @@ also checks the task status first: a task that is already final is skipped.
 removes the default port, the fragment and tracking parameters (`utm_*`, `fbclid`, `gclid`, ...), and sorts
 the query. So `HTTP://Site.com:80/a?b=2&a=1#x` and `http://site.com/a?a=1&b=2` are the same page.
 
+More rules:
+
+- A trailing slash is removed (`/a/` → `/a`). If the server redirects `/a` to `/a/`, the worker
+  follows that redirect itself (see docs/architecture.md).
+- In the query, `+` and `%20` both mean a space, so both are written `%20`; percent-escapes are
+  upper-cased (`%2c` → `%2C`). MIT OpenCourseWare links to the same topic both ways.
+- The path keeps its case: `/Course/A` and `/course/a` can be different pages.
+
 ## Full-text search
 
 | | PostgreSQL | SQL Server |
