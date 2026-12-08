@@ -9,23 +9,34 @@ and a web UI serve the data. Everything starts with `docker compose up`.
 
 ## 1. Theme and sites
 
-> **To complete:** the theme and the three real sites have not been chosen yet. Each one is added
-> only after its robots.txt and terms of use are reviewed (checklist in section 7). The rows below
-> say what each site must provide, and how that requirement is already met and tested on our local
-> test site.
+Theme: **university course catalogs.** All three sites describe courses (code, title, credits,
+description, prerequisites), so Phase 2 can combine facts across them.
 
-| Site | Requirement | Real site | Tested today on |
-|---|---|---|---|
-| A | Mostly static HTML | *to choose* | `testsite-catalog`, `testsite-pages`: plain HTTP fetching |
-| B | Content rendered by JavaScript | *to choose* | `testsite-js`: headless Chromium (Playwright), waits for `#app[data-ready]` |
-| C | Pagination, 500+ pages | *to choose* | `testsite-catalog`: 24 listing pages + 600 items = 624 pages |
+| Site | Requirement | Real site | Fetching | Crawled |
+|---|---|---|---|---|
+| A | Mostly static HTML | Colorado State University catalog, courses A-Z (`catalog.colostate.edu`) | HTTP | 144 pages: the index and 143 subject pages, each listing its courses |
+| B | Content rendered by JavaScript | MIT OpenCourseWare (`ocw.mit.edu`): topic searches and course pages | Headless Chromium | 200 pages. A search page's HTML has no course links; the list is built by JavaScript from the `open.mit.edu` API. |
+| C | Pagination, 500+ pages | University of Toronto, Arts & Science calendar (`artsci.calendar.utoronto.ca`): course search, 179 numbered pages, and course pages | HTTP | 1,200 URLs (the cap): 475 documents, the rest redirects and retired courses |
 
-Theme: *to choose*. It must let Phase 2 combine facts from all three sites, for example book
-catalogs or course catalogs.
+All three: 1 request/second, no errors, no dead letters. 100+ documents of each are in
+`samples/`. None is a scraping sandbox.
 
-The local test site (`src/Scraper.TestSite`) also provides editable pages for versioning and
-failures on demand (429, 503, timeouts, always-failing URLs), so failures are never tested on a
-real site.
+Two other catalogs were tried first and dropped, because they pushed back (section 7).
+
+The local test site (`src/Scraper.TestSite`) provides the benchmark, editable pages for
+versioning, and failures on demand (429, 503, timeouts, always-failing URLs), so failures are
+never tested on a real site.
+
+**What the real sites changed in the crawler.** Each fix has a test:
+
+- Colorado State redirects `/cs` to `/cs/`, and our normalizer removes trailing slashes, so the
+  target looked "already seen". The worker now follows a redirect that only changes the URL's
+  spelling itself, with its own rate-limit token.
+- MIT OCW links to the same topic as `Social+Science` and `Social%20Science`. The normalizer now
+  writes a space in the query one way.
+- JavaScript apps load dozens of script files per page, each taking a rate-limit token. Each
+  worker now keeps script files in memory, and analytics hosts are blocked per site.
+- Some sites use one `<title>` on every page: new `titleSelector` setting.
 
 ## 2. Architecture
 
@@ -292,30 +303,48 @@ intended. The crawler must never be faster than the site allows, however many wo
   lower the rate.
 - **Rate limit** per host, shared by all workers. Real sites get 1 request/second or less unless
   they publish a higher limit.
-- **User-Agent** names the crawler and a contact address (`CRAWLER_USER_AGENT`).
+- **User-Agent** names the crawler and where to reach its owner:
+  `CohortScraper/1.0 (+https://github.com/farhatexe/Assignment-Cohort-OnRamp)`.
 - **No logins, paywalls, CAPTCHAs or bot-detection bypass.** No personal data is collected on purpose.
 - **Failures are tested only on our own test site.**
 - **Known limits:** the robots.txt request itself, and scripts/XHR loaded by a browser page, are
   rate-limited but not checked against robots.txt.
 
-> **To complete per real site:** URL and theme, robots.txt review (date, rules), the terms-of-use
-> clause allowing automated access, crawl delay or published limit, our rate, excluded paths,
-> login/paywall/personal data (must be none), sandbox (at most one of the three), decision.
+### Per site (reviewed 2026-12-07/08, before the first request)
+
+| | A: Colorado State | B: MIT OCW | C: Toronto |
+|---|---|---|---|
+| robots.txt | Allows courses A-Z; disallows admin, `/search/`, `/pdf/`, old catalogs | `Allow: /` (and `open.mit.edu`: nothing disallowed) | Disallows only the site search (`/search/`, `/search?`) and admin paths |
+| Terms of use | Disclaimer: no rule on automated access | No rule on automated access; content CC BY-NC-SA | No terms page; no university rule found |
+| Crawl-delay | None | None | None |
+| Our rate | 1 req/s | 1 req/s per host | 1 req/s |
+| Login, paywall, personal data | None | None; instructor lists removed before storing | None; only office mailboxes |
+
+Each site was tried with 20 to 30 URLs before the full crawl.
+
+### Sites that pushed back
+
+| Site | What happened | Decision |
+|---|---|---|
+| Stanford ExploreCourses | After the home page, requests were redirected to a **login page** | Dropped; we never log in |
+| BYU catalog | **HTTP 405** on many pages while several loaded at once (our page rate stayed at 1/s); 200 when loaded one at a time | Dropped; treated as pushback |
+
+Their data was deleted. Details: docs/compliance.md.
 
 ---
 
 ## Appendix A: Requirements checklist
 
 **Done** = implemented and tested · **Partial** = works, but something is missing (noted) ·
-**Blocked** = waits on a decision · **Not done**
+**Not done**
 
 | # | Requirement | Status | Where / note |
 |---|---|---|---|
 | | **Ground rules and sites** | | |
-| 1 | Three sites sharing a theme (A static, B JavaScript, C 500+ pages with pagination) | Blocked | Sites not chosen yet. The crawler supports all three kinds; each is tested on the local test site |
-| 2 | Scraping sandbox used for at most one site | Blocked | Depends on item 1 |
-| 3 | Honor robots.txt and terms of service | Partial | robots.txt enforced and tested; terms reviewed per site once sites are chosen |
-| 4 | Descriptive User-Agent with contact address | Partial | `CRAWLER_USER_AGENT`; the default address is a placeholder: set a real one in `.env` |
+| 1 | Three sites sharing a theme (A static, B JavaScript, C 500+ pages with pagination) | Done | University course catalogs: Colorado State (A), MIT OpenCourseWare (B), Toronto Arts & Science (C). Section 1 |
+| 2 | Scraping sandbox used for at most one site | Done | None of the three is a sandbox |
+| 3 | Honor robots.txt and terms of service | Done | robots.txt enforced and tested; terms reviewed per site (section 7); two sites dropped after pushback |
+| 4 | Descriptive User-Agent with contact address | Done | `CohortScraper/1.0 (+https://github.com/farhatexe/Assignment-Cohort-OnRamp)` |
 | 5 | No logins, paywalls, CAPTCHAs, bot-detection bypass | Done | Not implemented by design |
 | 6 | No LLM / AI extraction | Done | Selectors and rules only (AngleSharp) |
 | 7 | No secrets in the repository; `.env.example` | Done | Passwords generated on first start |
@@ -368,13 +397,15 @@ intended. The crawler must never be faster than the site allows, however many wo
 | 48 | Document page: content, source URL, version history | Done | |
 | | **Deliverables** | | |
 | 49 | README with setup and scaling | Done | |
-| 50 | Sample export: 100+ documents per site, one with several versions | Partial | `samples/`: 624 catalog documents, a 3-version document; real sites pending (item 1) |
-| 51 | Report | Partial | This document; sections 1 and 7 wait on the sites; PDF made last |
+| 50 | Sample export: 100+ documents per site, one with several versions | Done | `samples/`: 144, 200 and 475 documents for A, B, C; a 3-version document on the test site |
+| 51 | Report | Done | This document (also as PDF) |
 | 52 | Video (≤ 10 min) | Not done | Script ready: `docs/demo.md` |
 
 **Known limitations:** infinite scroll is not supported (pagination is); robots.txt is not checked
 for the robots.txt request itself or for scripts/XHR loaded by browser pages; document pages in the
-UI show the title twice. Database support: PostgreSQL (default) and SQL Server, both tested.
+UI show the title twice; MIT OCW topic pages all have the title "Explore OpenCourseWare" (their URL
+names the topic); the Toronto crawl is capped at 1,200 URLs, not the whole calendar. Database
+support: PostgreSQL (default) and SQL Server, both tested.
 
 ## Appendix B: More detail
 

@@ -4,9 +4,9 @@ A narrated walk-through covering everything the video must show: one-command sta
 all three sites, scaling workers up, each failure scenario, an incremental re-crawl with version
 history, and the UI. Timings come from a dry run on a laptop.
 
-> The three crawls below use the local test site. When the real sites A, B and C are added to
-> `config/sites.json`, crawl those in steps 3, 5 and 6 instead, and keep the test site for the
-> failure scenarios (never stress a real site to show failures).
+> The real sites A, B and C are crawled in step 5, with a small page cap so each finishes in about
+> a minute. Scaling, the killed worker, failures and versioning use the local test site: it is
+> fast, it can be edited, and we never stress a real site to show failures.
 
 ## Before recording (not part of the 10 minutes)
 
@@ -23,7 +23,22 @@ history, and the UI. Timings come from a dry run on a laptop.
    docker compose build
    ```
 
-3. Open these tabs: http://localhost:8080 (UI), http://localhost:8081/swagger,
+3. Crawl the three real sites in full once, so *Documents* and *Search* have real data:
+
+   ```powershell
+   docker compose up -d
+   ```
+
+   Log in at http://localhost:8080 as admin and start one crawl of each (mode Full); they run side
+   by side: **csu-catalog** about 9 minutes (144 pages), **mit-ocw** about 4 minutes (200 pages),
+   **uoft-artsci** about 20 minutes (1,200 URLs). When all three show *Completed*, stop the stack.
+   `stop` keeps the data (unlike `down -v`):
+
+   ```powershell
+   docker compose stop
+   ```
+
+4. Open these tabs: http://localhost:8080 (UI), http://localhost:8081/swagger,
    http://localhost:8090/faults/ (fault scenarios), and a PowerShell terminal in the repository folder.
 
 ## Timeline
@@ -32,10 +47,10 @@ history, and the UI. Timings come from a dry run on a laptop.
 |---|---|---|
 | 0:00 | 1. Start everything with one command | One-command startup |
 | 1:00 | 2. Log in, tour the dashboard, start the fault crawl | UI, failure scenarios begin |
-| 2:00 | 3. Scale to 4 workers, crawl the catalog, kill a worker | Scaling, crawl 1 (static, 624 pages), worker killed mid-task |
+| 2:00 | 3. Scale to 4 workers, crawl the test catalog, kill a worker | Scaling (624 pages), worker killed mid-task |
 | 4:00 | 4. Read the fault crawl results | Timeout, 429 + Retry-After, always-failing URL → DLQ, retry from DLQ |
-| 5:30 | 5. Crawl the JavaScript site | Crawl 2 (browser rendering) |
-| 6:30 | 6. Crawl, edit a page, re-crawl incrementally | Crawl 3, ETag / 304, version history |
+| 5:30 | 5. Crawl the three real sites (capped) | Sites A, B (browser rendering) and C |
+| 6:30 | 6. Crawl, edit a page, re-crawl incrementally | ETag / 304, version history |
 | 8:00 | 7. Search, viewer role, Swagger | UI, full-text search, roles, API |
 | 9:15 | 8. Wrap up | CI, benchmark, docs |
 
@@ -115,13 +130,20 @@ back to RabbitMQ. Writes are idempotent (unique keys), so a job that runs twice 
    final 200 for `/faults/fail/429` are at least 3 seconds apart.
 5. Press **Retry** on one DLQ entry: it goes back to the queue (it fails again, as designed).
 
-## 5. Crawl the JavaScript site (5:30 – 6:30)
+## 5. Crawl the three real sites (5:30 – 6:30)
 
-1. Start a crawl of **testsite-js** (Full): about 35 seconds, 31 pages.
-2. Say: *this site has no content in its HTML; JavaScript builds it. Workers send these pages to
-   the headless Chromium container. Images and fonts are blocked, and every script and XHR request
-   takes a token from the same rate limit.*
-3. Open *Documents*, filter **testsite-js**, and open an item: the rendered content and its price field.
+1. Start three crawls at once: **csu-catalog** (A, static) and **mit-ocw** (B, JavaScript) with
+   **Max pages** 20, **uoft-artsci** (C, pagination) with **Max pages** 60. They take about one
+   to one and a half minutes: every real site is limited to 1 request per second.
+2. Say: *the theme is university course catalogs. Colorado State is plain HTML. MIT
+   OpenCourseWare builds its course lists with JavaScript, so its pages go to the headless
+   Chromium container; analytics hosts are blocked and every script and data request takes a
+   token from the rate limit. Toronto's course search has 179 numbered pages.*
+3. The crawl rows show *Unchanged* for pages already stored by the full crawls: same content, so
+   no new version. Toronto also shows *Redirected* and *Removed*: its course links use upper-case
+   codes that redirect to the lower-case page, and retired courses answer 404.
+4. Open *Documents*, filter **mit-ocw**, and open a course: its content and the `courseNumber`
+   field. Then a **uoft-artsci** search page: about 20 courses on one numbered page.
 
 ## 6. Versioning with an incremental re-crawl (6:30 – 8:00)
 
@@ -141,7 +163,8 @@ back to RabbitMQ. Writes are idempotent (unique keys), so a job that runs twice 
 
 ## 7. Search, roles and API (8:00 – 9:15)
 
-1. *Search* for `lamp`: ranked results with highlighted snippets, from the database's full-text index.
+1. *Search* for `machine learning`: ranked results with highlighted snippets from all three
+   universities, from the database's full-text index. Filter by site to show one catalog.
 2. Log out and log in as **viewer**: there is no *Start a crawl* form and no DLQ. The viewer can read only.
 3. Swagger at http://localhost:8081/swagger: every endpoint, JWT login, roles. `GET /export` gives
    the documents of a site as JSON Lines.
@@ -152,6 +175,8 @@ back to RabbitMQ. Writes are idempotent (unique keys), so a job that runs twice 
   container build and smoke test.
 - Benchmark ([docs/benchmark.md](benchmark.md)): 1 → 2 workers doubles the speed; at 4 workers the
   site's 20 requests/second limit is the ceiling, as intended.
+- Compliance ([docs/compliance.md](compliance.md)): robots.txt and terms reviewed per site;
+  two catalogs were dropped when they pushed back (a login redirect, HTTP 405).
 - Everything else is in the README and `docs/`.
 
 ## If something goes wrong
