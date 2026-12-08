@@ -6,7 +6,7 @@ public sealed class CrawlerOptions
     public const string Section = "Crawler";
 
     /// <summary>Descriptive User-Agent with a contact address, as the assignment requires.</summary>
-    public string UserAgent { get; set; } = "CohortScraper/1.0 (+mailto:change-me@example.com)";
+    public string UserAgent { get; set; } = "CohortScraper/1.0 (+https://github.com/farhatexe/Assignment-Cohort-OnRamp)";
 
     /// <summary>Attempts per URL before it goes to the dead-letter queue.</summary>
     public int MaxAttempts { get; set; } = 4;
@@ -16,6 +16,12 @@ public sealed class CrawlerOptions
     public double MaxDelaySeconds { get; set; } = 60;
 
     public int RequestTimeoutSeconds { get; set; } = 20;
+
+    /// <summary>
+    /// Browser mode: time to load one page with everything it needs. A JavaScript app can load
+    /// over a hundred script files, each waiting for a rate-limit token of its host.
+    /// </summary>
+    public int BrowserTimeoutSeconds { get; set; } = 120;
 
     /// <summary>Messages processed at the same time by ONE worker container (scale out with more containers).</summary>
     public int Concurrency { get; set; } = 1;

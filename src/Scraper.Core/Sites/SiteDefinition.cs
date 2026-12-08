@@ -58,6 +58,12 @@ public sealed class SiteDefinition
     /// <summary>Regexes; a URL matching any of them is skipped.</summary>
     public List<string> ExcludePatterns { get; init; } = [];
 
+    /// <summary>
+    /// CSS selector of the element holding the page title, searched in the whole page. When empty
+    /// or not found, the title is the first h1 of the content, then the HTML &lt;title&gt;.
+    /// </summary>
+    public string? TitleSelector { get; init; }
+
     /// <summary>CSS selector of the main content; the whole body is used when empty.</summary>
     public string? ContentSelector { get; init; }
 

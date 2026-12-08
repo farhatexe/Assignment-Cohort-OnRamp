@@ -121,6 +121,21 @@ public sealed class CrawlJobProcessor(
         try
         {
             response = await Fetcher(site).FetchAsync(request, site, ct);
+
+            // A redirect to another spelling of this same URL, most often a trailing slash
+            // (/courses/cs -> /courses/cs/). Both spellings normalize to this job's URL, so the
+            // target, if queued, would be dropped as already seen. Follow it once, here, with
+            // its own rate-limit token. The page is stored under the job's (normalized) URL.
+            if (SameUrlRedirect(response, uri, job.Url) is { } exactUrl)
+            {
+                var again = await rateLimiter.WaitTurnAsync(uri.Host, rate, site.Burst, TimeSpan.FromSeconds(_options.MaxRateLimitWaitSeconds), ct);
+                if (!again.Granted)
+                {
+                    return await ParkAsync(job, again.Wait, ct);
+                }
+
+                response = await Fetcher(site).FetchAsync(request with { Url = exactUrl }, site, ct);
+            }
         }
         catch (RateLimitedException ex)
         {
@@ -264,4 +279,18 @@ public sealed class CrawlJobProcessor(
     private IPageFetcher Fetcher(SiteDefinition site) =>
         fetchers.FirstOrDefault(f => f.Mode == site.FetchMode)
         ?? throw new InvalidOperationException($"No fetcher for mode {site.FetchMode}");
+
+    /// <summary>The exact redirect target, when it is only another spelling of <paramref name="jobUrl"/>.</summary>
+    private static string? SameUrlRedirect(FetchResponse response, Uri requested, string jobUrl)
+    {
+        if (response.StatusCode is not (301 or 302 or 303 or 307 or 308) || response.Location is null ||
+            !Uri.TryCreate(requested, response.Location, out var target))
+        {
+            return null;
+        }
+
+        return target.AbsoluteUri != requested.AbsoluteUri && UrlNormalizer.Normalize(target.AbsoluteUri) == jobUrl
+            ? target.AbsoluteUri
+            : null;
+    }
 }

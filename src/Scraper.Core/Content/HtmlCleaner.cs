@@ -35,6 +35,9 @@ public static partial class HtmlCleaner
 
         var links = ExtractLinks(document, baseUri);
         var fields = ExtractFields(document, site);
+        var title = site?.TitleSelector is { Length: > 0 } titleSelector
+            ? Normalize(document.QuerySelector(titleSelector)?.TextContent)
+            : string.Empty;
 
         RemoveNoise(document, site);
 
@@ -45,7 +48,11 @@ public static partial class HtmlCleaner
         var blocks = new List<ContentBlock>();
         Walk(root, blocks);
 
-        var title = Normalize(root.QuerySelector("h1")?.TextContent);
+        if (title.Length == 0)
+        {
+            title = Normalize(root.QuerySelector("h1")?.TextContent);
+        }
+
         if (title.Length == 0)
         {
             title = Normalize(document.Title);

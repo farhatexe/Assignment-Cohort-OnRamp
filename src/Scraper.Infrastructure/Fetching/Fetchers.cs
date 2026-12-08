@@ -182,7 +182,7 @@ public sealed class BrowserPageFetcher(IOptions<CrawlerOptions> options, DomainR
     public async Task<FetchResponse> FetchAsync(FetchRequest request, SiteDefinition site, CancellationToken ct)
     {
         var browser = await GetBrowserAsync(ct);
-        var timeout = options.Value.RequestTimeoutSeconds * 1000f;
+        var timeout = options.Value.BrowserTimeoutSeconds * 1000f;
         var clock = Stopwatch.StartNew();
 
         await using var context = await browser.NewContextAsync(new BrowserNewContextOptions { UserAgent = options.Value.UserAgent });
@@ -211,8 +211,11 @@ public sealed class BrowserPageFetcher(IOptions<CrawlerOptions> options, DomainR
             // leaves. So each host's limit counts ALL requests, at the moment they are sent.
             if (hasUri)
             {
+                // The page itself waits at most MaxRateLimitWaitSeconds (then the job is parked);
+                // what the page loads may wait until the page's own timeout.
+                var maxWait = sub.IsNavigationRequest ? options.Value.MaxRateLimitWaitSeconds : options.Value.BrowserTimeoutSeconds;
                 var turn = await rateLimiter.WaitTurnAsync(subUri!.Host, site.RateForHost(subUri.Host, request.RequestsPerSecond), site.Burst,
-                    TimeSpan.FromSeconds(options.Value.MaxRateLimitWaitSeconds), ct);
+                    TimeSpan.FromSeconds(maxWait), ct);
                 if (!turn.Granted)
                 {
                     if (sub.IsNavigationRequest)

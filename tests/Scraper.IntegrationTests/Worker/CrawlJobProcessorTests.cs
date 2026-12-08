@@ -240,6 +240,28 @@ public sealed class CrawlJobProcessorTests(PostgresFixture db, RedisFixture redi
         Assert.Equal(CrawlTaskStatus.Redirected, await TaskStatusAsync(h, crawl.Id, h.Url("/")));
     }
 
+    [Fact]
+    public async Task Redirect_that_only_adds_a_trailing_slash_is_followed_in_place()
+    {
+        // /a and /a/ normalize to the same URL, so queueing the target would drop it as already seen.
+        await using var h = new ProcessorHarness(db, redis);
+        h.Web.Html("/", "<h1>Home</h1><p>x</p><a href='/a/'>A</a>");
+        h.Web.Status("/a", HttpStatusCode.MovedPermanently, r => r.Headers.Location = new Uri("/a/", UriKind.Relative));
+        h.Web.Html("/a/", "<h1>Page A</h1><p>Content of A.</p>");
+        var crawl = await h.StartCrawlAsync();
+        await h.ProcessAsync(h.Published.Jobs.Single().Job);
+        var jobA = h.Published.Jobs.Single(j => j.Job.Url == h.Url("/a")).Job;
+        var published = h.Published.Jobs.Count;
+
+        Assert.Equal(JobOutcome.Done, await h.ProcessAsync(jobA));
+
+        Assert.Equal(1, h.Web.Calls("/a"));
+        Assert.Equal(1, h.Web.Calls("/a/"));
+        Assert.Equal(published, h.Published.Jobs.Count); // nothing queued again
+        Assert.Equal(CrawlTaskStatus.Succeeded, await TaskStatusAsync(h, crawl.Id, h.Url("/a")));
+        Assert.Equal("Page A", await h.QueryAsync(c => c.Documents.Where(d => d.Url == h.Url("/a")).Select(d => d.Title).SingleAsync()));
+    }
+
     private static Task<CrawlTaskStatus> TaskStatusAsync(ProcessorHarness h, Guid crawlId, string url)
     {
         var hash = UrlNormalizer.Hash(UrlNormalizer.Normalize(url)!);

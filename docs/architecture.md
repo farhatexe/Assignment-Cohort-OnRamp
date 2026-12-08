@@ -82,6 +82,10 @@ Notes:
   then flows back to `crawl.jobs`.
 - **Ack comes last.** The worker acknowledges the message only after the database commit and after the
   follow-up messages are confirmed by the broker.
+- **Redirects** are queued as their own URL, so the target gets its own robots.txt check and
+  rate-limit token. One exception: when the target is only another spelling of the same URL
+  (`/courses/cs` → `/courses/cs/`), both normalize to the same URL and the target would be
+  dropped as already seen. The worker then follows it itself, once, with its own token.
 - **Dead letters** can be retried from the UI (*DLQ* page) or with `POST /dlq/{id}/retry`.
 
 ## Worker crash and job recovery

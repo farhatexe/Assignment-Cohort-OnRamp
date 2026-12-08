@@ -89,6 +89,26 @@ public class HtmlCleanerTests
     }
 
     [Fact]
+    public void Title_selector_wins_over_the_heading_and_is_searched_outside_the_content()
+    {
+        const string html = """
+            <html><head><title>Same title on every page</title></head><body>
+            <div id="header"><h1 class="summary">11 - 20 of 94 results for: <span>CS</span></h1></div>
+            <div id="results"><h2>CS 106A: Programming Methodology</h2><p>Intro.</p></div>
+            </body></html>
+            """;
+        var site = new SiteDefinition { Key = "s", Name = "S", StartUrls = [PageUrl], ContentSelector = "#results" };
+
+        Assert.Equal("Same title on every page", HtmlCleaner.Clean(html, PageUrl, site).Title);
+
+        var withSelector = new SiteDefinition { Key = "s", Name = "S", StartUrls = [PageUrl], ContentSelector = "#results", TitleSelector = "h1.summary" };
+        Assert.Equal("11 - 20 of 94 results for: CS", HtmlCleaner.Clean(html, PageUrl, withSelector).Title);
+
+        var notFound = new SiteDefinition { Key = "s", Name = "S", StartUrls = [PageUrl], ContentSelector = "#results", TitleSelector = ".missing" };
+        Assert.Equal("Same title on every page", HtmlCleaner.Clean(html, PageUrl, notFound).Title);
+    }
+
+    [Fact]
     public void Empty_document_produces_no_blocks()
     {
         var page = HtmlCleaner.Clean("<html><body><script>x</script></body></html>", PageUrl);
