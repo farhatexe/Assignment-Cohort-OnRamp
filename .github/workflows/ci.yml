@@ -1,5 +1,6 @@
 # Runs on every push and pull request:
-#   1. lint + build + unit tests    (formatting, analyzers with warnings as errors, fast tests)
+#   1. lint + build + unit tests    (formatting, analyzers with warnings as errors, fast tests,
+#                                    the autoscaler's Python tests)
 #   2. integration tests            (real PostgreSQL, SQL Server, Redis, RabbitMQ via Testcontainers)
 #   3. containers                   (build every image, validate compose files, smoke-test the stack)
 name: CI
@@ -47,6 +48,8 @@ jobs:
         run: dotnet test tests/Scraper.UnitTests --no-build -c Release --logger trx --results-directory TestResults
       - name: Web UI tests
         run: dotnet test tests/Scraper.WebTests --no-build -c Release --logger trx --results-directory TestResults
+      - name: Autoscaler tests (Python, no Docker)
+        run: python3 -m unittest discover -s scripts -v
       - uses: actions/upload-artifact@v7
         if: always()
         with:

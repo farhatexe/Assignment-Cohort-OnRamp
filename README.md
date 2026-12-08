@@ -75,6 +75,15 @@ New workers join the queue immediately. Workers that are removed finish their cu
 they get up to 20 seconds, and any unfinished job goes back to the queue. The dashboard lists
 live workers through their Redis heartbeats.
 
+**Autoscaling (optional).** `scripts/autoscale.py` changes the number of workers from the queue
+length: one worker per 100 ready jobs, 1 to 8 workers, and it scales down after 60 quiet seconds.
+
+```powershell
+python scripts/autoscale.py
+```
+
+Details, options and a live test: [docs/autoscaling.md](docs/autoscaling.md).
+
 ## 4. SQL Server instead of PostgreSQL
 
 The same images and code are used. Only `Database__Provider` and the connection string change.

@@ -296,6 +296,15 @@ shared rate limit is the bottleneck: 8 workers needed 31.5 s, against a minimum 
 intended. The crawler must never be faster than the site allows, however many workers run.
 (Machine: Windows 11, 12 logical CPUs, Docker Desktop with 19.4 GB, PostgreSQL 17; median of 3 runs.)
 
+### Autoscaling (bonus)
+
+`scripts/autoscale.py` reads the queue length from `/health` every 5 seconds and runs
+`docker compose up --scale worker=N`: one worker per 100 ready jobs, between 1 and 8. It scales up
+at once and down only after 60 s, so a pause between crawls does not stop workers. In a live test
+it went from 1 to 4 workers as a crawl filled the queue (527 ready jobs), then back to 1 after it.
+As the benchmark shows, more workers stop helping once a site's rate limit is reached.
+Details: docs/autoscaling.md.
+
 ## 7. Compliance
 
 - **robots.txt** (RFC 9309) is checked before every page, cached 24 h in Redis and shared by all
@@ -375,7 +384,7 @@ Their data was deleted. Details: docs/compliance.md.
 | 29 | Always-failing URL: DLQ after N attempts with error | Done | Tests; fault scenarios |
 | 30 | DLQ keeps URL, last error, attempts; admin retry | Done | `GET /dlq`, `POST /dlq/{id}/retry`, UI button |
 | 31 | Benchmark 500+ pages with 1, 2, 4 workers, chart, explanation | Done | `docs/benchmark.md` (also 8 workers) |
-| 32 | Bonus: autoscaling on queue length | Not done | Optional |
+| 32 | Bonus: autoscaling on queue length | Done | `scripts/autoscale.py`: one worker per 100 ready jobs, cooldown before scaling down (docs/autoscaling.md) |
 | | **Task 4: data** | | |
 | 33 | Raw HTML, status code, fetch time | Done | `PageFetches` |
 | 34 | Cleaning keeps structure as blocks | Done | `HtmlCleaner` |
@@ -401,10 +410,11 @@ Their data was deleted. Details: docs/compliance.md.
 | 51 | Report | Done | This document (also as PDF) |
 | 52 | Video (≤ 10 min) | Not done | Script ready: `docs/demo.md` |
 
-**Known limitations:** infinite scroll is not supported (pagination is); robots.txt is not checked
-for the robots.txt request itself or for scripts/XHR loaded by browser pages; MIT OCW topic pages all have the title "Explore OpenCourseWare" (their URL
-names the topic); the Toronto crawl is capped at 1,200 URLs, not the whole calendar. Database
-support: PostgreSQL (default) and SQL Server, both tested.
+**Known limitations:** infinite scroll is not supported (pagination is); robots.txt is not
+checked for the robots.txt request itself or for scripts/XHR loaded by browser pages; MIT OCW
+topic pages all have the title "Explore OpenCourseWare" (their URL names the topic); the Toronto
+crawl is capped at 1,200 URLs, not the whole calendar; the autoscaler counts jobs, not sites.
+Database support: PostgreSQL (default) and SQL Server, both tested.
 
 ## Appendix B: More detail
 
@@ -416,6 +426,7 @@ support: PostgreSQL (default) and SQL Server, both tested.
 | All technology decisions | docs/decisions.md |
 | Every failure scenario and its test | docs/fault-tolerance.md |
 | Benchmark method and raw data | docs/benchmark.md, docs/benchmark/ |
+| Autoscaling | docs/autoscaling.md |
 | Compliance checklist | docs/compliance.md |
 | Sample export | samples/README.md |
 | Demo script | docs/demo.md |
