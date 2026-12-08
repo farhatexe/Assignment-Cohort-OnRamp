@@ -148,7 +148,7 @@ back to RabbitMQ. Writes are idempotent (unique keys), so a job that runs twice 
 
 ## 8. Wrap up (9:15 – 10:00)
 
-- CI on GitHub: lint, build, 167 tests (unit, web, integration with real databases and queue),
+- CI on GitHub: lint, build, 172 tests (unit, web, integration with real databases and queue),
   container build and smoke test.
 - Benchmark ([docs/benchmark.md](benchmark.md)): 1 → 2 workers doubles the speed; at 4 workers the
   site's 20 requests/second limit is the ceiling, as intended.

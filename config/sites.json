@@ -1,9 +1,71 @@
 // Site definitions: everything site-specific lives here, the crawler code stays generic.
 // The four "testsite-*" sites are our own local test server (src/Scraper.TestSite), reached
 // through Docker network aliases. Each alias is its own host, so each gets its own
-// robots.txt cache and rate limit. The three real sites (A static, B JavaScript,
-// C paginated 500+) are added after their robots.txt and terms of use are reviewed.
+// robots.txt cache and rate limit. The three real sites share one theme, university
+// course catalogs: A static HTML, B rendered by JavaScript, C 500+ paginated pages.
+// Their robots.txt and terms of use were reviewed first (docs/compliance.md).
 [
+  {
+    "key": "csu-catalog",
+    "name": "Colorado State University: courses A-Z (site A, static HTML)",
+    "startUrls": [ "https://catalog.colostate.edu/general-catalog/courses-az/" ],
+    "fetchMode": "Http",
+    "maxDepth": 1,
+    "maxPages": 160,
+    "requestsPerSecond": 1,
+    "burst": 1,
+    "includePatterns": [ "^https://catalog\\.colostate\\.edu/general-catalog/courses-az/[a-z0-9-]+$" ],
+    "contentSelector": "#content",
+    "fields": {
+      "subject": "h1.page-title"
+    },
+    "complianceNotes": "Reviewed 2026-12-07. robots.txt allows /general-catalog/courses-az/ (it blocks admin paths, /search/, /pdf/ and previous catalogs); no Crawl-delay. The CSU disclaimer has no rule against automated access. Public pages, no login. 1 request/s."
+  },
+  {
+    "key": "mit-ocw",
+    "name": "MIT OpenCourseWare: courses by topic (site B, rendered by JavaScript)",
+    "startUrls": [
+      "https://ocw.mit.edu/search/?t=Engineering",
+      "https://ocw.mit.edu/search/?t=Science",
+      "https://ocw.mit.edu/search/?t=Mathematics",
+      "https://ocw.mit.edu/search/?t=Humanities",
+      "https://ocw.mit.edu/search/?t=Social+Science",
+      "https://ocw.mit.edu/search/?t=Business"
+    ],
+    "fetchMode": "Browser",
+    "waitForSelector": "a[href*='/courses/']",
+    "blockedHosts": [
+      "sentry.io", "google-analytics.com", "analytics.google.com", "googletagmanager.com",
+      "doubleclick.net", "crazyegg.com", "appzi.io", "ph.ol.mit.edu", "mailchimp.com"
+    ],
+    "maxDepth": 3,
+    "maxPages": 200,
+    "requestsPerSecond": 1,
+    "burst": 1,
+    "includePatterns": [
+      "^https://ocw\\.mit\\.edu/search\\?t=[^&]+$",
+      "^https://ocw\\.mit\\.edu/courses/[a-z0-9-]+$"
+    ],
+    "removeSelectors": [ ".modal", ".course-info-instructor" ],
+    "fields": {
+      "courseNumber": ".course-number-term-detail"
+    },
+    "complianceNotes": "Reviewed 2026-12-08. robots.txt of ocw.mit.edu: 'User-agent: * Allow: /'; of open.mit.edu (the search API the page calls): 'Disallow:' (nothing disallowed). The OCW privacy and terms of use page has no rule about automated access; course content is licensed CC BY-NC-SA. Public pages, no login. The course lists exist only after JavaScript runs (a search page's HTML has no course links). Analytics and tracking hosts are blocked. Instructor names are removed from the stored content. 1 request/s."
+  },
+  {
+    "key": "uoft-artsci",
+    "name": "University of Toronto, Arts & Science calendar: course search (site C, 500+ paginated pages)",
+    "startUrls": [ "https://artsci.calendar.utoronto.ca/search-courses" ],
+    "fetchMode": "Http",
+    "maxDepth": 100,
+    "maxPages": 1200,
+    "requestsPerSecond": 1,
+    "burst": 1,
+    "includePatterns": [ "^https://artsci\\.calendar\\.utoronto\\.ca/(search-courses(\\?page=\\d+)?|course/[a-z0-9]+)$" ],
+    "titleSelector": "h1.page-title",
+    "contentSelector": "#block-w3css-subtheme-content",
+    "complianceNotes": "Reviewed 2026-12-08. robots.txt has no Crawl-delay and disallows /search/ and /search? (the site search), not /search-courses or /course/. No terms of use on the calendar site, and no University of Toronto rule against automated access was found. Public pages, no login. The course search has 179 numbered pages (?page=N), each with about 20 courses; course pages are reached from prerequisite links (upper-case codes redirect to the lower-case URL; retired courses answer 404 or redirect to a 'not in calendar' page). A full crawl would be several thousand requests, so a crawl is capped at 1,200 URLs. 1 request/s."
+  },
   {
     "key": "testsite-catalog",
     "name": "Test catalog (benchmark, 600 items + 24 listing pages)",

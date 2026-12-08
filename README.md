@@ -96,7 +96,7 @@ Copy `.env.example` to `.env` to override any default. The file is git-ignored.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `CRAWLER_USER_AGENT` | `CohortScraper/1.0 (+mailto:change-me@example.com)` | User-Agent sent to every site. **Put a real contact address here.** |
+| `CRAWLER_USER_AGENT` | `CohortScraper/1.0 (+https://github.com/farhatexe/Assignment-Cohort-OnRamp)` | User-Agent sent to every site: the crawler name and where to reach its owner (the repository page). |
 | `ADMIN_PASSWORD`, `VIEWER_PASSWORD` | generated | Web UI and API logins |
 | `POSTGRES_PASSWORD`, `SQLSERVER_PASSWORD`, `RABBITMQ_PASSWORD`, `REDIS_PASSWORD` | generated | Infrastructure passwords (letters and digits only) |
 | `JWT_KEY` | generated | Key that signs API tokens (32+ characters) |
@@ -115,7 +115,8 @@ place of `:`, as in `Crawler__MaxAttempts=6`. The ones you are most likely to ch
 | `Database__Provider` | `PostgreSql` | `PostgreSql` or `SqlServer` |
 | `Crawler__MaxAttempts` | 4 | Tries per URL before it goes to the dead-letter queue |
 | `Crawler__BaseDelaySeconds` / `MaxDelaySeconds` | 1 / 60 | Exponential backoff with full jitter |
-| `Crawler__RequestTimeoutSeconds` | 20 | Per-request timeout (HTTP and browser) |
+| `Crawler__RequestTimeoutSeconds` | 20 | Per-request timeout (HTTP) |
+| `Crawler__BrowserTimeoutSeconds` | 120 | Time to load one page in the browser, with the scripts and data requests it makes |
 | `Crawler__Concurrency` | 1 | Jobs processed at once by one worker |
 | `Crawler__MaxRateLimitWaitSeconds` | 10 | Longer waits park the job in a delay queue instead of blocking the worker |
 | `Crawler__RobotsCacheMinutes` | 1440 | How long robots.txt is cached in Redis |
@@ -149,7 +150,19 @@ workers read the file from the mounted `./config` folder, so editing it needs on
 }
 ```
 
-The file currently defines four sites on the local test server (`src/Scraper.TestSite`):
+The file defines three real sites, all university course catalogs. Their robots.txt and terms
+of use were reviewed first; see [docs/compliance.md](docs/compliance.md).
+
+| Site | Kind | What is crawled |
+|---|---|---|
+| `csu-catalog` (A) | Static HTML (HTTP) | Colorado State University, courses A-Z: 143 subject pages |
+| `mit-ocw` (B) | Rendered by JavaScript (Browser) | MIT OpenCourseWare: topic searches and the courses they list |
+| `uoft-artsci` (C) | Pagination, 500+ pages (HTTP) | University of Toronto, Arts & Science calendar: numbered course-search pages and course pages, capped at 1,200 URLs |
+
+All three are crawled at 1 request per second or less.
+
+It also defines four sites on the local test server (`src/Scraper.TestSite`), used by the tests,
+the benchmark and the demo:
 
 | Site | Shows |
 |---|---|
@@ -206,9 +219,9 @@ dotnet test tests/Scraper.IntegrationTests
 
 | Project | Tests | What |
 |---|---|---|
-| `Scraper.UnitTests` | 79 | URL normalization, robots.txt, HTML cleaning, change detection, retry policy, validation, browser sub-requests |
+| `Scraper.UnitTests` | 83 | URL normalization, robots.txt, HTML cleaning, change detection, retry policy, validation, browser sub-requests |
 | `Scraper.WebTests` | 17 | Web UI pages, login, roles, anti-forgery, behaviour when the API is down |
-| `Scraper.IntegrationTests` | 71 | Real PostgreSQL, SQL Server, Redis and RabbitMQ (Testcontainers; Docker must be running): store, queue, rate limiter, API, full crawls of the test site, crash and duplicate delivery |
+| `Scraper.IntegrationTests` | 72 | Real PostgreSQL, SQL Server, Redis and RabbitMQ (Testcontainers; Docker must be running): store, queue, rate limiter, API, full crawls of the test site, crash and duplicate delivery |
 
 `scripts/smoke-test.sh` starts the stack and checks health, login and the API. It needs Bash (Git Bash on Windows).
 

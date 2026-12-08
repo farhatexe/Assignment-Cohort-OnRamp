@@ -149,7 +149,7 @@ services:
     deploy:
       replicas: 2
     environment:
-      Crawler__UserAgent: ${CRAWLER_USER_AGENT:-CohortScraper/1.0 (+mailto:change-me@example.com)}
+      Crawler__UserAgent: ${CRAWLER_USER_AGENT:-CohortScraper/1.0 (+https://github.com/farhatexe/Assignment-Cohort-OnRamp)}
       Crawler__BrowserWsEndpoint: ws://browser:3000/
     volumes:
       - secrets:/secrets:ro
