@@ -20,7 +20,8 @@ Swagger ┘     │                └─ worker N ─┘
 | [docs/fault-tolerance.md](docs/fault-tolerance.md) | What happens when each part fails, and how we tested it |
 | [docs/benchmark.md](docs/benchmark.md) | Speed with 1, 2, 4 and 8 workers, and where scaling stops |
 | [docs/demo.md](docs/demo.md) | 10-minute demo script covering every required scenario |
-| [docs/report.md](docs/report.md) | Report source: all required sections and a requirements checklist |
+| [docs/report.pdf](docs/report.pdf) | **The report**: all required sections and a requirements checklist ([source](docs/report.md)) |
+| [docs/autoscaling.md](docs/autoscaling.md) | Optional autoscaler: workers follow the queue length |
 | [docs/compliance.md](docs/compliance.md) | robots.txt, rate limits, User-Agent, per-site notes |
 
 ---
@@ -254,7 +255,8 @@ src/
   Scraper.TestSite        local site with a catalog, JS pages, editable pages and fault scenarios
 config/sites.json         site definitions
 docker/                   entrypoint, secrets generator, SQL Server image
-scripts/                  smoke test (CI), scaling benchmark, export
+scripts/                  smoke test (CI), scaling benchmark, export, autoscaler,
+                          report-pdf (rebuilds docs/report.pdf: npm ci, then npm run build)
 samples/                  sample export: cleaned documents as JSON Lines
 ```
 
