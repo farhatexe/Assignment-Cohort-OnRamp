@@ -46,11 +46,11 @@
       "^https://ocw\\.mit\\.edu/search\\?t=[^&]+$",
       "^https://ocw\\.mit\\.edu/courses/[a-z0-9-]+$"
     ],
-    "removeSelectors": [ ".modal", ".course-info-instructor" ],
+    "removeSelectors": [ ".modal", ".course-info-instructor", ".lr-subtitle.listitem:not(.topics-list)" ],
     "fields": {
       "courseNumber": ".course-number-term-detail"
     },
-    "complianceNotes": "Reviewed 2026-12-08. robots.txt of ocw.mit.edu: 'User-agent: * Allow: /'; of open.mit.edu (the search API the page calls): 'Disallow:' (nothing disallowed). The OCW privacy and terms of use page has no rule about automated access; course content is licensed CC BY-NC-SA. Public pages, no login. The course lists exist only after JavaScript runs (a search page's HTML has no course links). Analytics and tracking hosts are blocked. Instructor names are removed from the stored content. 1 request/s."
+    "complianceNotes": "Reviewed 2026-12-08. robots.txt of ocw.mit.edu: 'User-agent: * Allow: /'; of open.mit.edu (the search API the page calls): 'Disallow:' (nothing disallowed). The OCW privacy and terms of use page has no rule about automated access; course content is licensed CC BY-NC-SA. Public pages, no login. The course lists exist only after JavaScript runs (a search page's HTML has no course links). Analytics and tracking hosts are blocked. The instructor lists (course info panel, search result cards) are removed before storing; names that course authors wrote into a course description stay, as part of that text. 1 request/s."
   },
   {
     "key": "uoft-artsci",

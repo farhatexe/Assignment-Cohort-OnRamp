@@ -3,6 +3,19 @@
 Cleaned documents exported from a real crawl run, one [JSON Lines](https://jsonlines.org) file per
 site: one document per line.
 
+## The three real sites
+
+| File | Documents | Notes |
+|---|---:|---|
+| `csu-catalog.jsonl` | 144 | **Site A, static.** Colorado State University, courses A-Z: the index and 143 subject pages, each listing its courses (code, title, credits, description, prerequisites). Field `subject`. |
+| `mit-ocw.jsonl` | 200 | **Site B, JavaScript.** MIT OpenCourseWare: topic search pages (the course list is built by JavaScript) and course pages. Field `courseNumber` (for example `MAS.961 \| Fall 1998 \| Graduate`). |
+| `uoft-artsci.jsonl` | 475 | **Site C, pagination.** University of Toronto Arts & Science calendar: 32 numbered course-search pages (about 20 courses each) and 443 course pages. The crawl was capped at 1,200 URLs; the rest were redirects and retired courses (404). |
+
+All three were crawled once (December 2026), so every document is at version 1. Versioning is
+shown on the test site below.
+
+## The local test site
+
 | File | Documents | Notes |
 |---|---:|---|
 | `testsite-catalog.jsonl` | 624 | 600 item pages and 24 listing pages, with the site fields `price`, `category`, `stock`, `sku` |
@@ -10,8 +23,8 @@ site: one document per line.
 | `testsite-pages.jsonl` | 4 | **`/pages/opening-hours` has 3 versions** (the page was edited twice, with an incremental crawl after each edit) |
 | `testsite-faults.jsonl` | 5 | The index, `/faults/ok`, and the three URLs that failed at first and then recovered (429, 503, one timeout). The 404, the robots-blocked page and the two always-failing URLs have no document. |
 
-These come from the local test site. Exports of the three real sites (at least 100 documents each)
-are added when those sites are chosen, see [docs/compliance.md](../docs/compliance.md).
+Course content belongs to the universities. MIT OpenCourseWare content is licensed
+CC BY-NC-SA. These files are samples of the crawler's output for this assignment.
 
 ## Format
 
