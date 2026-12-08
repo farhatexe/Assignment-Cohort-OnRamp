@@ -41,28 +41,30 @@ never tested on a real site.
 ## 2. Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     user([Browser user]) --> web[web<br/>Razor Pages UI]
     client([API client / Swagger]) --> api
     web -->|JWT| api[api<br/>REST API + migrations]
+    api -->|start URLs| mq[(RabbitMQ<br/>crawl.jobs + retry queues)]
+    api --> db
+    api --> redis
 
-    api -->|publish start URLs| mq[(RabbitMQ<br/>crawl.jobs + retry queues)]
-    api --> db[(PostgreSQL<br/>or SQL Server)]
-    api --> redis[(Redis)]
+    mq <-->|"jobs (manual ack),<br/>new links, retries"| workers
 
-    mq -->|deliver, manual ack| w1[worker 1]
-    mq --> w2[worker 2]
-    mq --> wn[worker N]
+    subgraph workers [workers, stateless]
+        direction LR
+        w1[worker 1] ~~~ w2[worker 2] ~~~ wn[worker N]
+    end
 
-    w1 & w2 & wn -->|versions, fetches, DLQ| db
-    w1 & w2 & wn -->|rate limit, seen set,<br/>robots cache, heartbeats| redis
-    w1 & w2 & wn -->|new links, retries| mq
-    w1 & w2 & wn -->|Browser sites only| browser[browser<br/>Playwright Chromium]
-    w1 & w2 & wn -->|HTTP| sites{{Target sites<br/>testsite / real sites}}
+    workers -->|"versions, fetches,<br/>dead letters"| db[(PostgreSQL<br/>or SQL Server)]
+    workers -->|"rate limit, seen set,<br/>robots cache, heartbeats"| redis[(Redis)]
+    workers -->|Browser sites| browser[browser<br/>Playwright Chromium]
+    workers -->|HTTP| sites{{Target sites}}
     browser --> sites
-
-    secrets[secrets<br/>one-shot] -.->|/secrets/env| api & web & w1 & db & mq & redis
 ```
+
+A one-shot `secrets` container (not drawn) generates the passwords on first start and gives them
+to the other containers.
 
 Each component runs in its own container. Workers are stateless: everything they share lives
 in RabbitMQ (jobs), Redis (rate limits, seen URLs, robots.txt cache, heartbeats) or the database
@@ -70,34 +72,39 @@ in RabbitMQ (jobs), Redis (rate limits, seen URLs, robots.txt cache, heartbeats)
 
 ### The life of a URL, including retries
 
+**Queuing a URL** (a start URL, or a link found on a page):
+
+```mermaid
+flowchart LR
+    A[Link found<br/>or start URL] --> B{{In scope?<br/>include / exclude}}
+    B -- no --> X1[Ignored]
+    B -- yes --> C{{New for this crawl<br/>and under maxPages?<br/>Redis seen set}}
+    C -- no --> X2[Ignored]
+    C -- yes --> D[CrawlTask 'Queued'<br/>job published to crawl.jobs]
+```
+
+**Processing a job.** Every path ends with an ack, so RabbitMQ deletes the job; a retry or a
+parked job is a new message.
+
 ```mermaid
 flowchart TD
-    A[Link found or start URL] --> B{In scope?<br/>include/exclude patterns}
-    B -- no --> X1[Ignored]
-    B -- yes --> C{Redis seen set:<br/>new for this crawl and<br/>under maxPages?}
-    C -- seen / over limit --> X2[Ignored]
-    C -- new --> D[CrawlTask row 'Queued'<br/>publish job to crawl.jobs]
-
-    D --> E[Worker receives job]
-    E --> F{Task already final?<br/>duplicate delivery}
-    F -- yes --> ACK[Ack]
-    F -- no --> G{robots.txt allows?<br/>cached in Redis 24 h}
-    G -- no --> R1[Task 'SkippedRobots'] --> ACK
-    G -- yes --> H{Rate-limit token<br/>within 10 s?}
-    H -- no --> P[Park: republish with delay<br/>not counted as an attempt] --> ACK
-    H -- yes --> I[Fetch: HTTP or Browser<br/>conditional GET on incremental]
-
-    I --> J{Result}
-    J -- 2xx --> K[Clean, validate, hash] --> L{Content changed?}
-    L -- new / changed --> M[New document version + links] --> N[Queue links if below maxDepth]
+    E[Worker receives job] --> F{{Task already final? duplicate delivery}}
+    F -- yes --> X0[Nothing to do]
+    F -- no --> G{{robots.txt allows? cached in Redis 24 h}}
+    G -- no --> R1[Task 'SkippedRobots']
+    G -- yes --> H{{Rate-limit token within 10 s?}}
+    H -- no --> P[Park: republish with delay,<br/>not counted as an attempt]
+    H -- yes --> I[Fetch: HTTP or browser,<br/>conditional GET if incremental]
+    I --> J{{Result}}
+    J -- 2xx --> K[Clean, validate, hash] --> L{{Content changed?}}
+    L -- "new / changed" --> M[New document version + links] --> N[Queue links below maxDepth]
     L -- unchanged --> N
-    J -- 304 --> N2[Unchanged: queue stored links] --> N
-    N --> ACK
-    J -- 3xx --> O[Queue redirect target] --> ACK
-    J -- 404 / 410 --> RM[Mark page removed] --> ACK
-    J -- "429, 5xx, timeout,<br/>network error" --> Q{Attempts left?<br/>max 4}
-    Q -- yes --> RT[Republish to retry queue<br/>backoff + jitter, Retry-After wins] --> ACK
-    Q -- no --> DLQ[(Dead-letter table)] --> ACK
+    J -- 304 --> N
+    J -- 3xx --> O[Queue redirect target]
+    J -- "404 / 410" --> RM[Mark page removed]
+    J -- "429, 5xx, timeout, network error" --> Q{{Attempts left? max 4}}
+    Q -- yes --> RT[Retry queue: backoff + jitter,<br/>Retry-After wins]
+    Q -- no --> DLQ[(Dead-letter table)]
     J -- other 4xx --> DLQ
 ```
 
@@ -153,88 +160,63 @@ erDiagram
     Crawl ||--o{ DeadLetter : "failed URLs"
     Page ||--o{ PageFetch : "raw fetch per crawl"
     Page ||--o| Document : "latest clean content"
-    Document ||--o{ DocumentVersion : "immutable history"
+    Document ||--o{ DocumentVersion : "history"
     DocumentVersion ||--o{ Link : "outgoing links"
 
     Crawl {
         guid Id PK
         string SiteKey
-        string Mode "Full | Incremental"
-        enum Status "Running | Completed | Cancelled"
-        int MaxPages
-        int MaxDepth
-        string RequestedBy
+        enum Mode
+        enum Status
     }
     CrawlTask {
         long Id PK
         guid CrawlId FK
-        string UrlHash "unique with CrawlId"
-        string Url
-        int Depth
-        enum Status "Queued, Retrying, Succeeded, Unchanged, Removed, Redirected, SkippedRobots, Rejected, DeadLettered"
+        string UrlHash
+        enum Status
         int Attempts
+    }
+    DeadLetter {
+        long Id PK
+        guid CrawlId FK
+        string Url
         string LastError
     }
     Page {
         guid Id PK
         string UrlHash UK
-        string Url
-        string SiteKey
         string ETag
-        string LastModified
-        string ContentHash "of the latest version"
-        int CurrentVersion
-        bool IsRemoved
+        string ContentHash
     }
     PageFetch {
         long Id PK
-        guid PageId FK "unique with CrawlId"
+        guid PageId FK
         guid CrawlId
         int StatusCode
-        bool NotModified
-        string FetchMode
-        int DurationMs
-        string HeadersJson
         string RawHtml
     }
     Document {
         guid Id PK
-        guid PageId FK, UK
-        string Title
-        string PlainText "full-text indexed"
-        string BlocksJson
-        string FieldsJson
-        string ContentHash
+        guid PageId FK
+        string PlainText
         int Version
-        bool IsRemoved
     }
     DocumentVersion {
         long Id PK
-        guid DocumentId FK "unique with Version"
+        guid DocumentId FK
         int Version
-        string Title
         string BlocksJson
-        string FieldsJson
         string ContentHash
-        guid CrawlId
     }
     Link {
         long Id PK
-        long DocumentVersionId FK "unique with Ordinal"
-        guid SourcePageId
+        long DocumentVersionId FK
         string TargetUrl
-        string TargetUrlHash
         string Text
     }
-    DeadLetter {
-        long Id PK
-        guid CrawlId "unique with UrlHash"
-        string Url
-        int Attempts
-        string LastError
-        enum Status "Pending | Retried"
-    }
 ```
+
+Key columns only; every column is in docs/data-model.md.
 
 - **Raw data:** `PageFetches` keeps the HTML, status code, headers and fetch time of every fetch.
 - **Cleaned documents:** title, ordered blocks (headings, paragraphs, lists, **tables as rows and
@@ -407,7 +389,7 @@ Their data was deleted. Details: docs/compliance.md.
 | | **Deliverables** | | |
 | 49 | README with setup and scaling | Done | |
 | 50 | Sample export: 100+ documents per site, one with several versions | Done | `samples/`: 144, 200 and 475 documents for A, B, C; a 3-version document on the test site |
-| 51 | Report | Done | This document (also as PDF) |
+| 51 | Report | Done | This document: `docs/report.pdf`, built from `docs/report.md` |
 | 52 | Video (≤ 10 min) | Not done | Script ready: `docs/demo.md` |
 
 **Known limitations:** infinite scroll is not supported (pagination is); robots.txt is not
