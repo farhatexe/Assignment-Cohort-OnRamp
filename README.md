@@ -220,7 +220,7 @@ dotnet test tests/Scraper.IntegrationTests
 | Project | Tests | What |
 |---|---|---|
 | `Scraper.UnitTests` | 83 | URL normalization, robots.txt, HTML cleaning, change detection, retry policy, validation, browser sub-requests |
-| `Scraper.WebTests` | 17 | Web UI pages, login, roles, anti-forgery, behaviour when the API is down |
+| `Scraper.WebTests` | 18 | Web UI pages, login, roles, anti-forgery, behaviour when the API is down |
 | `Scraper.IntegrationTests` | 72 | Real PostgreSQL, SQL Server, Redis and RabbitMQ (Testcontainers; Docker must be running): store, queue, rate limiter, API, full crawls of the test site, crash and duplicate delivery |
 
 `scripts/smoke-test.sh` starts the stack and checks health, login and the API. It needs Bash (Git Bash on Windows).

@@ -402,8 +402,7 @@ Their data was deleted. Details: docs/compliance.md.
 | 52 | Video (≤ 10 min) | Not done | Script ready: `docs/demo.md` |
 
 **Known limitations:** infinite scroll is not supported (pagination is); robots.txt is not checked
-for the robots.txt request itself or for scripts/XHR loaded by browser pages; document pages in the
-UI show the title twice; MIT OCW topic pages all have the title "Explore OpenCourseWare" (their URL
+for the robots.txt request itself or for scripts/XHR loaded by browser pages; MIT OCW topic pages all have the title "Explore OpenCourseWare" (their URL
 names the topic); the Toronto crawl is capped at 1,200 URLs, not the whole calendar. Database
 support: PostgreSQL (default) and SQL Server, both tested.
 

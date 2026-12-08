@@ -235,6 +235,24 @@ public sealed class WebUiTests : IDisposable
     }
 
     [Fact]
+    public async Task Title_is_shown_once_when_the_content_starts_with_it()
+    {
+        SetUpDocument();
+        _app.Api.Json($"GET /documents/{Sample.DocId}", new DocumentDetail(
+            Sample.DocId, Guid.NewGuid(), "books", "https://books.example/attic", "A Light in the Attic", 2, new string('a', 64),
+            DateTimeOffset.UtcNow, false,
+            [ContentBlock.HeadingBlock(1, "A  Light in the attic"), ContentBlock.ParagraphBlock("Poems.")],
+            new Dictionary<string, string>()));
+        var client = await _app.LoginAsync("viewer");
+
+        var html = await client.GetStringAsync($"/documents/{Sample.DocId}");
+
+        Assert.Contains("<h1>A Light in the Attic</h1>", html);
+        Assert.DoesNotContain("<h2>A  Light in the attic</h2>", html); // the repeated heading block
+        Assert.Contains("<p>Poems.</p>", html);
+    }
+
+    [Fact]
     public async Task Unknown_document_is_404()
     {
         var client = await _app.LoginAsync("viewer");

@@ -37,7 +37,7 @@ public sealed class DetailModel(ApiClient api) : ApiPage
 
         ShownVersion = Document.Version;
         ShownTitle = Document.Title;
-        Blocks = Document.Blocks;
+        Blocks = WithoutRepeatedTitle(Document.Title, Document.Blocks);
         Fields = Document.Fields;
 
         await TryAsync(async () =>
@@ -49,11 +49,23 @@ public sealed class DetailModel(ApiClient api) : ApiPage
                 var old = await api.GetVersionAsync(id, v, ct);
                 ShownVersion = old.Version;
                 ShownTitle = old.Title;
-                Blocks = old.Blocks;
+                Blocks = WithoutRepeatedTitle(old.Title, old.Blocks);
                 Fields = old.Fields;
             }
         });
 
         return Page();
     }
+
+    /// <summary>
+    /// The page already shows the title as its h1. Most pages start with a heading that repeats it,
+    /// so that first block is not shown again. The stored document keeps it.
+    /// </summary>
+    public static IReadOnlyList<ContentBlock> WithoutRepeatedTitle(string title, IReadOnlyList<ContentBlock> blocks) =>
+        blocks is [{ Type: BlockTypes.Heading, Text: { } text }, ..] &&
+        string.Equals(Collapse(text), Collapse(title), StringComparison.OrdinalIgnoreCase)
+            ? blocks.Skip(1).ToList()
+            : blocks;
+
+    private static string Collapse(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }
