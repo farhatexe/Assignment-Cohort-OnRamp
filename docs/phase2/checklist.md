@@ -52,7 +52,7 @@ Consequences:
 | D1 | LLM for extraction and answers | **Claude Haiku 5.5** for the bulk extraction, **Claude Opus 5.5** for answers and the judge. Before the full run, both extract the same 50 chunks (mostly CSU prerequisite logic); if Haiku is clearly worse, extraction switches to Opus (one setting) | Extraction is narrow, schema-checked work and runs on every chunk; answers need the stronger model. Alternative: a local model (Ollama), free but slow on a laptop CPU | Decided |
 | D2 | Embedding model | A small local model in an **Ollama** container (for example `nomic-embed-text`, about 0.3 GB) | Free and local, enough for about 7,000 chunks. Alternative: a hosted embedding API | Proposed |
 | D3 | Vector store | **pgvector** in the existing PostgreSQL | Chunks, keyword index, graph and vectors in one database: one transaction, SQL joins. Alternative: Qdrant (one more service to keep in sync) | Proposed |
-| D4 | SQL Server | Phase 2 features **PostgreSQL only**; Phase 1 keeps running on both | The spec requires PostgreSQL, pgvector and `WITH RECURSIVE`. SQL Server 2022 has no vector type | Open: needs your OK |
+| D4 | SQL Server | Phase 2 features **PostgreSQL only**; Phase 1 keeps running on both | The spec requires PostgreSQL, pgvector and `WITH RECURSIVE`. SQL Server 2022 has no vector type. On SQL Server the Phase 2 endpoints answer that the feature needs PostgreSQL | Decided |
 | D5 | Toronto coverage | Keep the 443 pages | 1,055 complete two-hop chains are enough. A bigger crawl costs time at 1 request/second | Proposed |
 
 **Estimated indexing cost** (to be measured and reported; these are estimates):
