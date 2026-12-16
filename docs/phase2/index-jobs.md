@@ -23,13 +23,15 @@ When a crawl stores a **new version** of a document, the worker publishes
 `IndexJob(DocumentId, Version, CrawlId, SiteKey, Url)`. An unchanged page (same content
 hash, or HTTP 304) publishes nothing, so unchanged content is never indexed twice.
 
-The setting `Indexing__Enabled` is **off** by default. It is switched on once the indexer
-that consumes the jobs exists (module M4). On SQL Server it is always off: Phase 2 needs
-PostgreSQL (decision D4).
+A page that now answers 404 or 410 also publishes a job, so its chunks stop being retrieved.
+
+`Indexing__Enabled` is off in the code and on in Docker Compose (`INDEXING_ENABLED` in `.env`).
+On SQL Server it is always off: Phase 2 needs PostgreSQL (decision D4). The workers consume
+the jobs: see [indexing.md](indexing.md).
 
 The publish happens after the version is saved. If a worker dies between the two, the job
-is lost: the redelivered crawl job sees the task as done and skips it. The full re-index
-(M4) indexes every version that has no index yet, so it covers this case.
+is lost: the redelivered crawl job sees the task as done and skips it. `POST /index/rebuild`
+queues every document whose current version is not indexed yet, so it covers this case.
 
 ## Failed index jobs
 

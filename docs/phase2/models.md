@@ -15,7 +15,7 @@ var vectors = await models.Embedding.EmbedAsync(chunks, EmbeddingPurpose.Documen
 | `Extraction` | Claude Haiku 5.5 (`claude-haiku-5-5`) | medium | Entities and relations from each chunk (many calls) |
 | `Answer` | Claude Opus 5.5 (`claude-opus-5-5`) | high | Cited answers |
 | `Judge` | Claude Opus 5.5 | high | Grading answers in the evaluation |
-| Embedding | Ollama `nomic-embed-text` (768 values) | — | Vectors for chunks and questions |
+| Embedding | `nomic-embed-text` v1.5 (768 values) on TEI | — | Vectors for chunks and questions |
 
 *Effort* sets how much the model thinks before answering: more effort is better on hard
 questions and costs more tokens.
@@ -28,7 +28,8 @@ the full run.
 | Provider | Kind | Notes |
 |---|---|---|
 | `Claude` | chat | Official Anthropic SDK. JSON answers follow a schema (structured output). Long system prompts can be cached. Opus gets the server-side *refusal fallback*: if it declines in a category that has a recommended fallback model, that model answers in the same call. Haiku 5.5 has no such fallback. |
-| `Ollama` | embedding | Local server, no cost per call, no text leaves the machine. Adds the `search_document:` / `search_query:` prefixes that nomic expects. |
+| `Tei` | embedding | Default. Hugging Face Text Embeddings Inference, the `embeddings` service in Docker Compose. Runs on the CPU: no cost per call, no text leaves the machine. Adds the `search_document:` / `search_query:` prefixes that nomic expects and returns vectors of length 1. |
+| `Ollama` | embedding | The alternative: the same model on an Ollama server. Not in Docker Compose. |
 | `Fake` | both | For tests and for running without a key or cost. Chat answers are canned. Embeddings are word hashes, so texts that share words get similar vectors. |
 
 ## Settings
@@ -38,7 +39,7 @@ the full run.
 | `ANTHROPIC_API_KEY` | none. Put it in `.env` only (git ignores `.env`). |
 | `Ai__Chat__Provider` (`AI_CHAT_PROVIDER` in `.env`) | `Claude` (or `Fake`) |
 | `Ai__Chat__Roles__{Role}__Model`, `__Effort` | see the table above |
-| `Ai__Embedding__Provider`, `__Model`, `__Dimensions`, `__Url` | `Ollama`, `nomic-embed-text`, `768`, `http://ollama:11434` |
+| `Ai__Embedding__Provider`, `__Model`, `__Dimensions`, `__Url` | `Tei`, `nomic-ai/nomic-embed-text-v1.5`, `768`, `http://embeddings:80` |
 | `Ai__Prices__{model}__Input`, `__Output`, `__CacheRead`, `__CacheWrite` | USD per million tokens, see below |
 
 Services start without a key. Only a call that needs Claude fails when the key is missing.
@@ -57,7 +58,7 @@ report takes its "total indexing cost" from here.
 |---|---|---|---|---|
 | Claude Opus 5.5 | $4 | $20 | $0.20 | $5 |
 | Claude Haiku 5.5 | $0.10 | $0.50 | $0.01 | $0.125 |
-| Ollama, Fake | free | free | | |
+| TEI, Ollama, Fake | free | free | | |
 
 Prices are USD per million tokens, from Anthropic's pricing page in December 2026.
 Haiku 5.5 costs 5 times more for prompts above 100K tokens. Our prompts are one chunk,
@@ -65,3 +66,24 @@ far below that. A model with no configured price is logged with no cost and coun
 "unpriced".
 
 `ModelCalls` exists only on PostgreSQL (decision D4). On SQL Server, `/ai/usage` answers 501.
+
+## Why TEI rather than Ollama (decision D2)
+
+Both serve the same `nomic-embed-text` model on the CPU. We measured both images before
+choosing:
+
+| | TEI (CPU) | Ollama |
+|---|---|---|
+| Image (compressed) | 228 MB | 3.3 GB (it ships GPU libraries) |
+| Built for | embeddings only | running LLMs, embeddings on the side |
+| Memory while indexing | about 3 GB | not measured |
+
+We use Claude for every LLM call, so Ollama's main feature is not needed, and disk space is
+tight on the development machine. On this machine TEI embeds 450 (long chunks) to 900 (short
+texts) tokens per second, so the first full index of about 2.5 million tokens takes about an
+hour and a half. After that only new or changed text is embedded.
+The `Ollama` provider stays available with one setting (`Ai__Embedding__Provider=Ollama`).
+
+A hosted embedding API was the other alternative. It is faster but costs money per call and
+sends every page out of the network. Local embedding is free, and its vectors are cached by
+content hash, so each text is embedded once.

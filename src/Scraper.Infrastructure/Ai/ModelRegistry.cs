@@ -20,9 +20,10 @@ public sealed class ModelRegistry(IOptions<AiOptions> options, IHttpClientFactor
             var o = options.Value.Embedding;
             IEmbeddingModel model = o.Provider.ToLowerInvariant() switch
             {
+                "tei" => new TeiEmbeddingModel(http.CreateClient(TeiEmbeddingModel.ClientName), o),
                 "ollama" => new OllamaEmbeddingModel(http.CreateClient(OllamaEmbeddingModel.ClientName), o),
                 "fake" => new FakeEmbeddingModel(o.Model, o.Dimensions),
-                _ => throw new InvalidOperationException($"Unknown Ai__Embedding__Provider '{o.Provider}' (use Ollama or Fake)"),
+                _ => throw new InvalidOperationException($"Unknown Ai__Embedding__Provider '{o.Provider}' (use Tei, Ollama or Fake)"),
             };
             return new MeteredEmbeddingModel(model, log);
         }

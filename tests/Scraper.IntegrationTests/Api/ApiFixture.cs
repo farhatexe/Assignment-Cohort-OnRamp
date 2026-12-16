@@ -41,7 +41,8 @@ public sealed class ApiFixture : IAsyncLifetime
             .UseSetting("Crawler:SitesPath", _sitesFile)
             .UseSetting("Auth:JwtKey", "integration-tests-signing-key-0123456789")
             .UseSetting("Auth:AdminPassword", AdminPassword)
-            .UseSetting("Auth:ViewerPassword", ViewerPassword));
+            .UseSetting("Auth:ViewerPassword", ViewerPassword)
+            .UseSetting("Indexing:Enabled", "true"));
 
         _ = Factory.Server; // start the host (runs migrations + user seeding)
     }

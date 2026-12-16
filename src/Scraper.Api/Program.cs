@@ -48,6 +48,7 @@ app.MapDocumentEndpoints();
 app.MapDlqEndpoints();
 app.MapSystemEndpoints();
 app.MapAiEndpoints();
+app.MapIndexEndpoints();
 
 await DatabaseInitializer.InitializeAsync(app.Services);
 await app.RunAsync();

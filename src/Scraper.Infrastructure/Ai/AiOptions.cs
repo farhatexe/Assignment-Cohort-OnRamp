@@ -7,7 +7,7 @@ namespace Scraper.Infrastructure.Ai;
 ///   Ai__Chat__Provider = Claude | Fake
 ///   Ai__Chat__Roles__Extraction__Model = claude-haiku-5-5   (and __Effort)
 ///   Ai__Chat__Roles__Answer__Model = claude-opus-5-5
-///   Ai__Embedding__Provider = Ollama | Fake, Ai__Embedding__Model, __Dimensions, __Url
+///   Ai__Embedding__Provider = Tei | Ollama | Fake, Ai__Embedding__Model, __Dimensions, __Url
 ///   Ai__Prices__{model}__Input / __Output / __CacheRead / __CacheWrite (USD per million tokens)
 /// The Claude key is read from ANTHROPIC_API_KEY, never from a file in the repository.
 /// </summary>
@@ -53,14 +53,17 @@ public sealed class RoleOptions
 
 public sealed class EmbeddingOptions
 {
-    public string Provider { get; set; } = "Ollama";
+    /// <summary>Tei (Hugging Face Text Embeddings Inference, the default), Ollama or Fake.</summary>
+    public string Provider { get; set; } = "Tei";
 
-    public string Model { get; set; } = "nomic-embed-text";
+    /// <summary>The model's name for the server and the embedding cache (with Ollama: nomic-embed-text).</summary>
+    public string Model { get; set; } = "nomic-ai/nomic-embed-text-v1.5";
 
     /// <summary>Length of every vector; the database column is created with this size.</summary>
     public int Dimensions { get; set; } = 768;
 
-    public string Url { get; set; } = "http://ollama:11434";
+    /// <summary>The embedding server (with Ollama: http://ollama:11434).</summary>
+    public string Url { get; set; } = "http://embeddings:80";
 
     /// <summary>nomic-embed-text expects these task prefixes; empty for models that do not.</summary>
     public string DocumentPrefix { get; set; } = "search_document: ";

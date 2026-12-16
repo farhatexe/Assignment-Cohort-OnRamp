@@ -28,8 +28,8 @@ public sealed record ChunkingOptions(string Name, int MaxTokens, int OverlapUnit
 /// the chunk itself knows where it sits in the page.
 /// </summary>
 /// <param name="Ordinal">Position in the document, from 0.</param>
-/// <param name="HeadingPath">Headings above the chunk's first block, outermost first.</param>
-/// <param name="Text">The chunk's content; headings inside the chunk appear as their own lines.</param>
+/// <param name="HeadingPath">Headings in effect for the chunk's first content block, outermost first.</param>
+/// <param name="Text">The chunk's content. Its leading headings are in <see cref="HeadingPath"/>; later headings are their own lines.</param>
 /// <param name="Tokens">Estimated tokens (4 characters each) of <see cref="Text"/>.</param>
 /// <param name="EmbeddingText">What is embedded: page title and heading path, then the text.</param>
 /// <param name="ContentHash">SHA-256 of <see cref="EmbeddingText"/>: same hash, same embedding (the cache key).</param>
@@ -100,7 +100,6 @@ public static partial class Chunker
         var units = new List<Unit>();
         var path = new List<(int Level, string Text)>();
         var pending = new List<ContentBlock>(); // headings and labels waiting for the block they introduce
-        IReadOnlyList<string>? pendingPath = null;
         Unit? record = null;
         ContentBlock? previous = null;
 
@@ -117,11 +116,6 @@ public static partial class Chunker
                 record = null; // a heading ends the current record
                 var level = block.Level ?? 1;
                 path.RemoveAll(h => h.Level >= level);
-                if (pending.Count == 0)
-                {
-                    pendingPath = [.. path.Select(h => h.Text)];
-                }
-
                 path.Add((level, block.Text ?? string.Empty));
                 pending.Add(block);
                 continue;
@@ -132,7 +126,8 @@ public static partial class Chunker
                 continue;
             }
 
-            var currentPath = pendingPath ?? [.. path.Select(h => h.Text)];
+            // The headings in effect for this block, its own lead headings included.
+            IReadOnlyList<string> currentPath = [.. path.Select(h => h.Text)];
             var startsRecord = recordStart is not null && block.Type == BlockTypes.Paragraph && recordStart.IsMatch(block.Text ?? string.Empty);
 
             if (record is not null && !startsRecord && pending.Count == 0)
@@ -143,12 +138,10 @@ public static partial class Chunker
 
             var unit = new Unit(currentPath, [.. pending, block], startsRecord);
             pending.Clear();
-            pendingPath = null;
 
             if (IsLabel(block))
             {
                 pending.AddRange(unit.Blocks); // glue "Prerequisite" (and any heading above it) to the next block
-                pendingPath = currentPath;
                 continue;
             }
 
@@ -158,7 +151,7 @@ public static partial class Chunker
 
         if (pending.Count > 0)
         {
-            units.Add(new Unit(pendingPath ?? [.. path.Select(h => h.Text)], [.. pending], false));
+            units.Add(new Unit([.. path.Select(h => h.Text)], [.. pending], false));
         }
 
         return units;
@@ -263,9 +256,13 @@ public static partial class Chunker
 
     private static TextChunk Build(string title, int ordinal, List<Unit> units)
     {
-        var text = string.Join("\n", units.SelectMany(u => u.Blocks).Select(Render));
+        // The chunk's lead headings are its heading path: not repeated in the text (unless nothing else is left).
         var path = units[0].Path;
-        var context = path.Count > 0 ? $"{title} > {string.Join(" > ", path)}" : title;
+        var lead = units[0].Blocks.TakeWhile(b => b.Type == BlockTypes.Heading && path.Contains(b.Text ?? string.Empty)).Count();
+        var blocks = units.SelectMany(u => u.Blocks).ToList();
+        var text = string.Join("\n", blocks.Skip(lead < blocks.Count ? lead : 0).Select(Render));
+        // The title, then the heading path; a first heading that repeats the title is not repeated.
+        var context = string.Join(" > ", new[] { title }.Concat(path.Count > 0 && path[0] == title ? path.Skip(1) : path));
         var embeddingText = $"{context}\n{text}";
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(embeddingText)));
         return new TextChunk(ordinal, path, text, Estimate(text), embeddingText, hash);

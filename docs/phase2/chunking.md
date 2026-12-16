@@ -5,9 +5,10 @@ fixed number of characters. Code: `Scraper.Core/Indexing/Chunker.cs`.
 
 ## Rules
 
-1. **Heading path.** The chunker walks the blocks and keeps the headings above each block
-   (`Course Info > Departments`). Each chunk stores the path above its first block. A heading
-   always stays with the content that follows it.
+1. **Heading path.** The chunker walks the blocks and keeps the headings in effect for each
+   block (`Course Info > Departments`). A heading always stays with the content that follows it.
+   Each chunk stores the path of its first content block. The headings at the start of a chunk
+   are in that path, so they are not repeated in its text; later headings are lines of the text.
 2. **Labels stay with their value.** A short paragraph with no final punctuation, such as
    Toronto's "Prerequisite" or "Exclusion", is kept with the block after it.
 3. **One record stays whole.** A CSU page lists about 50 courses under one heading. On such
@@ -22,7 +23,8 @@ fixed number of characters. Code: `Scraper.Core/Indexing/Chunker.cs`.
    chunk starts with the last unit of the one before it.
 6. **Duplicates.** The same block twice in a row is kept once (OCW repeats its description).
 
-What is embedded is the page title and the heading path, then the chunk text. For example:
+What is embedded is the page title and the heading path (a first heading equal to the title
+is not repeated), then the chunk text. For example:
 
 ```text
 Computer Science-CS (CS) | Colorado State University Catalog > Courses
@@ -31,7 +33,7 @@ Course Description: Object oriented concepts, ... Prerequisite: CS 162 with a mi
 ```
 
 The chunk's content hash is the SHA-256 of that text. The same hash means the same embedding,
-so unchanged chunks are not embedded again (M4).
+so unchanged chunks are not embedded again ([indexing.md](indexing.md)).
 
 ## The two settings
 
@@ -49,10 +51,10 @@ Sizes on the crawled pages (tokens estimated at 4 characters each; from
 
 | Site | Pages | `small` chunks | median / p95 tokens | `large` chunks | median / p95 tokens |
 |---|---|---|---|---|---|
-| CSU (7,446 courses) | 144 | 7,602 | 100 / 196 | 1,365 | 740 / 794 |
-| Toronto | 475 | 1,103 | 212 / 294 | 677 | 197 / 784 |
+| CSU (7,446 courses) | 144 | 7,602 | 100 / 196 | 1,365 | 740 / 793 |
+| Toronto | 475 | 1,103 | 206 / 284 | 677 | 196 / 782 |
 | MIT OCW | 200 | 482 | 252 / 297 | 210 | 494 / 777 |
-| Test site | 624 | 624 | 90 / 94 | 624 | 90 / 94 |
+| Test site | 624 | 624 | 86 / 88 | 624 | 86 / 88 |
 
 ## Known limits
 

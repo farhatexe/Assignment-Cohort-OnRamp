@@ -286,9 +286,13 @@ public sealed class CrawlStore(ScraperDbContext db)
         return document.Id;
     }
 
-    /// <summary>A page that now answers 404/410 is marked removed. Nothing is deleted.</summary>
-    public async Task MarkRemovedAsync(Guid crawlId, string siteKey, string url, string urlHash, int statusCode, CancellationToken ct)
+    /// <summary>
+    /// A page that now answers 404/410 is marked removed. Nothing is deleted.
+    /// Returns the page's document when this call removed it (so its index can be retired), else null.
+    /// </summary>
+    public async Task<(Guid Id, int Version)?> MarkRemovedAsync(Guid crawlId, string siteKey, string url, string urlHash, int statusCode, CancellationToken ct)
     {
+        (Guid, int)? removed = null;
         var page = await db.Pages.FirstOrDefaultAsync(p => p.UrlHash == urlHash, ct);
         if (page is not null && !page.IsRemoved)
         {
@@ -296,9 +300,13 @@ public sealed class CrawlStore(ScraperDbContext db)
             page.LastFetchedAt = DateTimeOffset.UtcNow;
             await SetRemovedAsync(page, true, ct);
             await db.SaveChangesAsync(ct);
+            var document = await db.Documents.AsNoTracking().Where(d => d.PageId == page.Id)
+                .Select(d => new { d.Id, d.Version }).FirstOrDefaultAsync(ct);
+            removed = document is null ? null : (document.Id, document.Version);
         }
 
         await SetTaskStatusAsync(crawlId, urlHash, CrawlTaskStatus.Removed, 0, $"HTTP {statusCode}", ct);
+        return removed;
     }
 
     private async Task SetRemovedAsync(Page page, bool removed, CancellationToken ct)

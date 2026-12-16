@@ -50,8 +50,8 @@ Consequences:
 | # | Decision | Choice | Why | Status |
 |---|---|---|---|---|
 | D1 | LLM for extraction and answers | **Claude Haiku 5.5** for the bulk extraction, **Claude Opus 5.5** for answers and the judge. Before the full run, both extract the same 50 chunks (mostly CSU prerequisite logic); if Haiku is clearly worse, extraction switches to Opus (one setting) | Extraction is narrow, schema-checked work and runs on every chunk; answers need the stronger model. Alternative: a local model (Ollama), free but slow on a laptop CPU | Decided |
-| D2 | Embedding model | A small local model in an **Ollama** container (for example `nomic-embed-text`, about 0.3 GB) | Free and local, enough for about 7,000 chunks. Alternative: a hosted embedding API | Proposed |
-| D3 | Vector store | **pgvector** in the existing PostgreSQL | Chunks, keyword index, graph and vectors in one database: one transaction, SQL joins. Alternative: Qdrant (one more service to keep in sync) | Proposed |
+| D2 | Embedding model | **`nomic-embed-text` v1.5**, local, served by Hugging Face **Text Embeddings Inference** (CPU) | Free and local, each text embedded once (content-hash cache). TEI's image is 228 MB against Ollama's 3.3 GB. Alternative: a hosted embedding API ([models.md](models.md)) | Decided (M4) |
+| D3 | Vector store | **pgvector** in the existing PostgreSQL | Chunks, keyword index, graph and vectors in one database: one transaction, SQL joins. Alternative: Qdrant (one more service to keep in sync) ([indexing.md](indexing.md)) | Decided (M4) |
 | D4 | SQL Server | Phase 2 features **PostgreSQL only**; Phase 1 keeps running on both | The spec requires PostgreSQL, pgvector and `WITH RECURSIVE`. SQL Server 2022 has no vector type. On SQL Server the Phase 2 endpoints answer that the feature needs PostgreSQL | Decided |
 | D5 | Toronto coverage | Keep the 443 pages | 1,055 complete two-hop chains are enough. A bigger crawl costs time at 1 request/second | Proposed |
 
@@ -90,11 +90,11 @@ string" gap does not apply.
 | # | Requirement | Status |
 |---|---|---|
 | 1 | Track declared in the README | Done |
-| 2 | All embedding and LLM work runs as queued jobs on the workers, never inside an API request | Doing (index queue ready in M1; used from M4) |
+| 2 | All embedding and LLM work runs as queued jobs on the workers, never inside an API request | Doing (embeddings on the workers from M4; extraction in M9) |
 | 3 | Reuse Phase 1 retries, backoff and dead-letter queue for model jobs | Done (M1) |
 | 4 | Model calls behind one interface (embedding, LLM, re-ranker), model chosen by configuration | Done for embedding and LLM (M2, [models.md](models.md)); re-ranker in M15 |
 | 5 | Model choice justified, one alternative each | Doing (D1; the 50-chunk test gives the evidence) |
-| 6 | Cache by content hash: unchanged content is never embedded or extracted twice | To do |
+| 6 | Cache by content hash: unchanged content is never embedded or extracted twice | Doing (embeddings cached by content hash, M4; extraction in M9) |
 | 7 | Total indexing cost reported | Doing (every call logged with its cost, `GET /ai/usage`, M2; figure in the report, M16) |
 | 8 | Phase 1 gaps fixed and noted in the report (section 4) | Doing (G1–G3 fixed in M1; report in M16) |
 
@@ -103,11 +103,11 @@ string" gap does not apply.
 | # | Requirement | Status |
 |---|---|---|
 | A1 | Structure-aware chunking (headings, blocks; one CSU course per chunk); never split a table row | Done (M3, [chunking.md](chunking.md)) |
-| A2 | Each chunk stores document ID, version, source URL, site, heading path, order, content hash | Doing (chunker gives path, order, hash in M3; stored with document, version, URL, site in M4) |
+| A2 | Each chunk stores document ID, version, source URL, site, heading path, order, content hash | Done (M3, M4) |
 | A3 | Two chunking settings compared on the Part B questions | Doing (settings `small` and `large` defined in M3; compared in M7) |
-| A4 | Embeddings stored in pgvector; choice justified against one alternative | To do |
-| A5 | New page version: only that page is re-chunked and re-embedded; old chunks stop being retrieved | To do |
-| A6 | A failed re-index does not leave the page half indexed | To do |
+| A4 | Embeddings stored in pgvector; choice justified against one alternative | Done (M4, [indexing.md](indexing.md)) |
+| A5 | New page version: only that page is re-chunked and re-embedded; old chunks stop being retrieved | Done (M4) |
+| A6 | A failed re-index does not leave the page half indexed | Done (M4) |
 | A7 | Hybrid retrieval: Phase 1 full-text search + vector search, reciprocal rank fusion, site filter | To do |
 | A8 | Cited answers: the LLM answers only from retrieved chunks; each claim cites a URL and snippet | To do |
 | A9 | Citations to chunks that were not retrieved are removed | To do |

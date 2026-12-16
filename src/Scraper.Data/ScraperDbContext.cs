@@ -30,6 +30,12 @@ public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbCo
     /// <summary>Phase 2 (PostgreSQL only, decision D4).</summary>
     public DbSet<ModelCall> ModelCalls => Set<ModelCall>();
 
+    public DbSet<Chunk> Chunks => Set<Chunk>();
+
+    public DbSet<EmbeddingCacheEntry> EmbeddingCache => Set<EmbeddingCacheEntry>();
+
+    public DbSet<DocumentIndex> DocumentIndexes => Set<DocumentIndex>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // PostgreSQL stores JSON as jsonb (queryable, and Phase 2 can index it). SQL Server uses nvarchar(max).
@@ -142,6 +148,9 @@ public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbCo
         else
         {
             modelBuilder.Ignore<ModelCall>();
+            modelBuilder.Ignore<Chunk>();
+            modelBuilder.Ignore<EmbeddingCacheEntry>();
+            modelBuilder.Ignore<DocumentIndex>();
         }
     }
 
@@ -157,5 +166,45 @@ public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbCo
             e.Property(x => x.Error).HasMaxLength(2000);
             e.HasIndex(x => x.At);
         });
+
+        // Vectors: the size must match Ai__Embedding__Dimensions (768 for nomic-embed-text).
+        modelBuilder.HasPostgresExtension("vector");
+
+        modelBuilder.Entity<Chunk>(e =>
+        {
+            e.Property(x => x.SiteKey).HasMaxLength(100);
+            e.Property(x => x.Url).HasMaxLength(2048);
+            e.Property(x => x.Setting).HasMaxLength(20);
+            e.Property(x => x.ContentHash).HasMaxLength(64);
+            e.Property(x => x.EmbeddingModel).HasMaxLength(100);
+            e.Property(x => x.Embedding).HasColumnType($"vector({EmbeddingDimensions})");
+            e.HasIndex(x => new { x.DocumentId, x.Setting, x.IsCurrent });
+            e.HasIndex(x => new { x.Setting, x.SiteKey }).HasFilter("\"IsCurrent\"");
+
+            // Approximate nearest neighbours (cosine), over current chunks only.
+            e.HasIndex(x => x.Embedding)
+                .HasMethod("hnsw")
+                .HasOperators("vector_cosine_ops")
+                .HasFilter("\"IsCurrent\"")
+                .HasDatabaseName("IX_Chunks_Embedding_Current");
+        });
+
+        modelBuilder.Entity<EmbeddingCacheEntry>(e =>
+        {
+            e.HasKey(x => new { x.Model, x.ContentHash });
+            e.Property(x => x.Model).HasMaxLength(100);
+            e.Property(x => x.ContentHash).HasMaxLength(64);
+            e.Property(x => x.Embedding).HasColumnType($"vector({EmbeddingDimensions})");
+        });
+
+        modelBuilder.Entity<DocumentIndex>(e =>
+        {
+            e.HasKey(x => new { x.DocumentId, x.Setting });
+            e.Property(x => x.Setting).HasMaxLength(20);
+            e.Property(x => x.EmbeddingModel).HasMaxLength(100);
+        });
     }
+
+    /// <summary>Size of the vector columns. Changing the embedding model's size needs a new migration.</summary>
+    public const int EmbeddingDimensions = 768;
 }

@@ -91,6 +91,21 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  # Phase 2 embeddings: Hugging Face Text Embeddings Inference (CPU) serving nomic-embed-text v1.5.
+  # The model (about 0.5 GB) is downloaded from huggingface.co on the first start and kept in a volume.
+  embeddings:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1
+    command: ["--model-id", "nomic-ai/nomic-embed-text-v1.5", "--max-client-batch-size", "32", "--max-batch-tokens", "4096"]
+    volumes:
+      - embedding-models:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:80/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+    restart: unless-stopped
+
   # Our local test site: one container, five host names (one per site in config/sites.json,
   # plus testsite-tracker, a fake analytics host that the JavaScript site calls and the config blocks).
   testsite:
@@ -117,6 +132,7 @@ services:
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # Phase 2 answers; set it in .env, never in a committed file
       Ai__Chat__Provider: ${AI_CHAT_PROVIDER:-Claude}
+      Indexing__Enabled: ${INDEXING_ENABLED:-true} # POST /index/rebuild
     volumes:
       - secrets:/secrets:ro
       - ./config:/app/config:ro
@@ -157,6 +173,7 @@ services:
       Crawler__BrowserWsEndpoint: ws://browser:3000/
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # Phase 2 extraction; set it in .env, never in a committed file
       Ai__Chat__Provider: ${AI_CHAT_PROVIDER:-Claude}
+      Indexing__Enabled: ${INDEXING_ENABLED:-true} # index new versions (chunks + embeddings) on the workers
     volumes:
       - secrets:/secrets:ro
       - ./config:/app/config:ro
@@ -164,6 +181,7 @@ services:
       api: { condition: service_healthy } # the API has created the database schema
       browser: { condition: service_started }
       testsite: { condition: service_started }
+      embeddings: { condition: service_started } # index jobs retry until it has loaded the model
     healthcheck:
       test: ["CMD-SHELL", "test -n \"$$(find /tmp/worker-healthy -mmin -1)\""]
       interval: 10s
@@ -178,3 +196,4 @@ volumes:
   rabbitmq-data:
   redis-data:
   testsite-pages:
+  embedding-models:

@@ -13,6 +13,7 @@ builder.Services.AddSingleton<WorkerState>();
 builder.Services.AddHostedService<HeartbeatService>();
 builder.Services.AddHostedService<PoisonQueueWorker>();
 builder.Services.AddHostedService<CrawlWorker>();
+builder.Services.AddHostedService<IndexWorker>(); // Phase 2: only when Indexing__Enabled
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(30));
 
 builder.Build().Run();

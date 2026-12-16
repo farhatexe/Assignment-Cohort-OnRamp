@@ -285,6 +285,27 @@ public sealed class ApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Rebuild_queues_documents_that_are_not_indexed_and_status_counts_them()
+    {
+        var url = $"https://docs.example/rebuild/{Guid.NewGuid():N}";
+        await SaveAsync(url, "<h1>Rebuild me</h1><p>Some text to index.</p>", site: "docs");
+        var admin = await api.ClientAsync("admin");
+
+        var rebuild = await admin.PostAsync("/index/rebuild?site=docs", null);
+        var status = await admin.GetFromJsonAsync<IndexStatusResponse>("/index/status", Json);
+
+        Assert.Equal(HttpStatusCode.Accepted, rebuild.StatusCode);
+        Assert.True((await rebuild.Content.ReadFromJsonAsync<RebuildResponse>(Json))!.Queued >= 1);
+        Assert.True(status!.Enabled);
+        Assert.Equal(["small", "large"], status.Settings);
+        var row = Assert.Single(status.Sites, r => r.Site == "docs" && r.Setting == "small");
+        Assert.True(row.Documents >= 1);
+        Assert.Equal(0, row.IndexedDocuments); // no indexer runs in this test: the jobs wait in index.jobs
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await api.ClientAsync("viewer")).PostAsync("/index/rebuild", null)).StatusCode);
+    }
+
+    [Fact]
     public async Task Swagger_document_is_served()
     {
         var client = await api.ClientAsync();

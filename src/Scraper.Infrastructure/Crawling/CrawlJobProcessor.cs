@@ -190,7 +190,13 @@ public sealed class CrawlJobProcessor(
         }
         else if (status is HttpStatusCode.NotFound or HttpStatusCode.Gone)
         {
-            await store.MarkRemovedAsync(job.CrawlId, site.Key, job.Url, urlHash, response.StatusCode, ct);
+            var removed = await store.MarkRemovedAsync(job.CrawlId, site.Key, job.Url, urlHash, response.StatusCode, ct);
+            if (_indexing && removed is { } document)
+            {
+                // The indexer sees the page is removed and retires its chunks.
+                await indexPublisher.PublishAsync(new IndexJob(document.Id, document.Version, job.CrawlId, site.Key, job.Url), ct: ct);
+            }
+
             outcome = JobOutcome.Done;
         }
         else if (RetryPolicy.IsTransient(status))

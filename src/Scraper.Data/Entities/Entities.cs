@@ -293,6 +293,82 @@ public class ModelCall
     public string? Error { get; set; }
 }
 
+/// <summary>
+/// One chunk of one document version, for one chunking setting (Phase 2, PostgreSQL only).
+/// Rows are never updated in place: a new version adds new rows and retires the old ones
+/// (<see cref="IsCurrent"/> false), which stay for audit and are never retrieved.
+/// </summary>
+public class Chunk
+{
+    public long Id { get; set; }
+
+    public Guid DocumentId { get; set; }
+
+    public int DocumentVersion { get; set; }
+
+    public required string SiteKey { get; set; }
+
+    public required string Url { get; set; }
+
+    /// <summary>The chunking setting: "small" or "large".</summary>
+    public required string Setting { get; set; }
+
+    /// <summary>Position in the document, from 0.</summary>
+    public int Ordinal { get; set; }
+
+    /// <summary>Headings above the chunk, outermost first.</summary>
+    public required string[] HeadingPath { get; set; }
+
+    public required string Text { get; set; }
+
+    public int Tokens { get; set; }
+
+    /// <summary>SHA-256 of the embedded text: the key of <see cref="EmbeddingCacheEntry"/>.</summary>
+    public required string ContentHash { get; set; }
+
+    public required string EmbeddingModel { get; set; }
+
+    public required Pgvector.Vector Embedding { get; set; }
+
+    /// <summary>True for the chunks of the version being retrieved; false once superseded or the page is removed.</summary>
+    public bool IsCurrent { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset? RetiredAt { get; set; }
+}
+
+/// <summary>
+/// Embedding cache: one vector per (model, content hash). Text that was embedded once is never
+/// embedded again, whichever page, version or setting it comes from.
+/// </summary>
+public class EmbeddingCacheEntry
+{
+    public required string Model { get; set; }
+
+    public required string ContentHash { get; set; }
+
+    public required Pgvector.Vector Embedding { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>Which version of a document is indexed, per chunking setting. Written in the same transaction as the chunks.</summary>
+public class DocumentIndex
+{
+    public Guid DocumentId { get; set; }
+
+    public required string Setting { get; set; }
+
+    public int Version { get; set; }
+
+    public int ChunkCount { get; set; }
+
+    public required string EmbeddingModel { get; set; }
+
+    public DateTimeOffset IndexedAt { get; set; }
+}
+
 public class AppUser
 {
     public int Id { get; set; }

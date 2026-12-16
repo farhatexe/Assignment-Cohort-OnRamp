@@ -31,6 +31,39 @@ public sealed class EmbeddingModelTests
     }
 
     [Fact]
+    public async Task Tei_sends_batches_with_the_task_prefix_and_reads_the_token_header()
+    {
+        var handler = new RecordingHandler(
+            (_, body) => "[" + string.Join(",", Enumerable.Repeat("[0.6,0.8,0.0]", JsonDocument.Parse(body).RootElement.GetProperty("inputs").GetArrayLength())) + "]",
+            new Dictionary<string, string> { ["x-compute-tokens"] = "7" });
+        var options = Options(dimensions: 3, batchSize: 2);
+        options.Url = "http://embeddings.test";
+        var model = new TeiEmbeddingModel(new HttpClient(handler), options);
+
+        var documents = await model.EmbedAsync(["a", "b", "c"], EmbeddingPurpose.Document);
+        var query = await model.EmbedAsync(["q"], EmbeddingPurpose.Query);
+
+        Assert.Equal(("Tei", 3), (model.Provider, documents.Vectors.Count));
+        Assert.Equal(14, documents.Usage.InputTokens); // two batches, 7 tokens each (from the header)
+        Assert.Equal("http://embeddings.test/embed", handler.Requests[0].Request.RequestUri!.ToString());
+        var first = JsonDocument.Parse(handler.Requests[0].Body).RootElement;
+        Assert.Equal(["search_document: a", "search_document: b"], first.GetProperty("inputs").EnumerateArray().Select(e => e.GetString()));
+        Assert.True(first.GetProperty("truncate").GetBoolean());
+        Assert.True(first.GetProperty("normalize").GetBoolean());
+        Assert.Equal("search_query: q", JsonDocument.Parse(handler.Requests[2].Body).RootElement.GetProperty("inputs")[0].GetString());
+        Assert.Equal([0.6f, 0.8f, 0f], query.Vectors[0]);
+    }
+
+    [Fact]
+    public async Task Tei_vector_of_the_wrong_size_is_an_error()
+    {
+        var model = new TeiEmbeddingModel(new HttpClient(new RecordingHandler((_, _) => "[[0.1,0.2]]")), Options(dimensions: 768, batchSize: 8));
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => model.EmbedAsync(["a"], EmbeddingPurpose.Document));
+        Assert.Contains("Ai__Embedding__Dimensions", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Ollama_vector_of_the_wrong_size_is_an_error()
     {
         var handler = new RecordingHandler((_, _) => """{"embeddings":[[0.1,0.2]],"prompt_eval_count":1}""");

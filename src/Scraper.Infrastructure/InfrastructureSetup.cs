@@ -57,6 +57,7 @@ public static class InfrastructureSetup
         services.AddSingleton<WorkerRegistry>();
         services.AddSingleton(sp => new SiteCatalog(SiteCatalog.Load(sp.GetRequiredService<IOptions<CrawlerOptions>>().Value.SitesPath)));
         services.AddScoped<CrawlCoordinator>();
+        services.AddScoped<DocumentIndexer>();
 
         services.AddHttpClient(RobotsCache.HttpClientName, ConfigureClient)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All });
@@ -71,6 +72,7 @@ public static class InfrastructureSetup
         var provider = DatabaseSetup.GetProvider(config);
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ModelUsageLog>(sp, provider));
         services.AddSingleton<IModels, ModelRegistry>();
+        services.AddHttpClient(TeiEmbeddingModel.ClientName, c => c.Timeout = TimeSpan.FromMinutes(5)); // a batch of large chunks on CPU
         services.AddHttpClient(OllamaEmbeddingModel.ClientName, c => c.Timeout = TimeSpan.FromMinutes(5)); // first call loads the model
         return services;
     }

@@ -35,6 +35,13 @@ services:
   worker:
     environment:
       Database__Provider: SqlServer
+    depends_on: !override
+      api: { condition: service_healthy }
+      browser: { condition: service_started }
+      testsite: { condition: service_started }
+
+  embeddings:
+    profiles: [postgres] # Phase 2 (embeddings) is PostgreSQL only: not started in this mode
 
 volumes:
   sqlserver-data:

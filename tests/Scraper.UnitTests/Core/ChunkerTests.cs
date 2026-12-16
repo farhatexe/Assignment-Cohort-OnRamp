@@ -20,9 +20,9 @@ public sealed class ChunkerTests
 
         var chunks = Chunker.Chunk("18.06 Linear Algebra", blocks, new ChunkingOptions("tiny", 6, 0, true));
 
-        Assert.Equal([[], ["Course Info"], []], chunks.Select(c => c.HeadingPath.ToArray()));
-        Assert.Equal(["Course Info\nIntro text.", "Departments\n- Mathematics", "Syllabus\nWeekly problem sets."], chunks.Select(c => c.Text));
-        Assert.StartsWith("18.06 Linear Algebra > Course Info\nDepartments", chunks[1].EmbeddingText, StringComparison.Ordinal);
+        Assert.Equal([["Course Info"], ["Course Info", "Departments"], ["Syllabus"]], chunks.Select(c => c.HeadingPath.ToArray()));
+        Assert.Equal(["Intro text.", "- Mathematics", "Weekly problem sets."], chunks.Select(c => c.Text));
+        Assert.Equal("18.06 Linear Algebra > Course Info > Departments\n- Mathematics", chunks[1].EmbeddingText);
     }
 
     [Fact]
@@ -118,6 +118,17 @@ public sealed class ChunkerTests
         Assert.Equal(64, a.ContentHash.Length);
         Assert.Equal(a.ContentHash, Assert.Single(Chunker.Chunk("Course A", blocks, ChunkingOptions.Small)).ContentHash);
         Assert.NotEqual(a.ContentHash, b.ContentHash);
+    }
+
+    [Fact]
+    public void Title_repeated_as_the_first_heading_is_not_repeated_in_the_embedded_text()
+    {
+        ContentBlock[] blocks = [H(1, "Guide"), H(2, "Install"), P("Run the installer.")];
+
+        var chunk = Assert.Single(Chunker.Chunk("Guide", blocks, ChunkingOptions.Small));
+
+        Assert.Equal(["Guide", "Install"], chunk.HeadingPath);
+        Assert.Equal(("Run the installer.", "Guide > Install\nRun the installer."), (chunk.Text, chunk.EmbeddingText));
     }
 
     private static ContentBlock H(int level, string text) => ContentBlock.HeadingBlock(level, text);

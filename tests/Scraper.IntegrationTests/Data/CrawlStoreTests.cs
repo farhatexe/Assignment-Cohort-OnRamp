@@ -179,8 +179,10 @@ public abstract class CrawlStoreTests(DatabaseFixture fixture)
     public async Task Phase2_tables_exist_only_on_PostgreSQL()
     {
         await using var db = fixture.CreateContext();
-        var modelCalls = db.Model.FindEntityType(typeof(ModelCall));
-        Assert.Equal(fixture.Provider == DatabaseProvider.PostgreSql, modelCalls is not null);
+        foreach (var type in new[] { typeof(ModelCall), typeof(Chunk), typeof(EmbeddingCacheEntry), typeof(DocumentIndex) })
+        {
+            Assert.Equal(fixture.Provider == DatabaseProvider.PostgreSql, db.Model.FindEntityType(type) is not null);
+        }
     }
 
     [Fact]

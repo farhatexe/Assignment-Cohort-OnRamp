@@ -94,3 +94,11 @@ public sealed record UsageResponse(decimal TotalCostUsd, int Calls, int Unpriced
 public sealed record UsageRow(
     string Role, string Model, int Calls, int Failed, long InputTokens, long OutputTokens, long CacheReadTokens, long CacheWriteTokens,
     decimal CostUsd, int UnpricedCalls);
+
+/// <summary>Phase 2 index progress. A document counts as indexed for a setting when its current version is.</summary>
+public sealed record IndexStatusResponse(
+    bool Enabled, string EmbeddingModel, IReadOnlyList<string> Settings, int CachedEmbeddings, QueueInfo? Queue, IReadOnlyList<IndexStatusRow> Sites);
+
+public sealed record IndexStatusRow(string Site, string Setting, int Documents, int IndexedDocuments, int CurrentChunks);
+
+public sealed record RebuildResponse(int Queued);

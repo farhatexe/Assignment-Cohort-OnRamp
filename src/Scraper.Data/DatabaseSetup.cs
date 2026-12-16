@@ -53,7 +53,7 @@ public static class DatabaseSetup
         switch (provider)
         {
             case DatabaseProvider.PostgreSql:
-                options.UseNpgsql(connectionString, o => o.MigrationsAssembly(PostgresMigrations).EnableRetryOnFailure());
+                options.UseNpgsql(connectionString, o => o.MigrationsAssembly(PostgresMigrations).EnableRetryOnFailure().UseVector());
                 break;
             case DatabaseProvider.SqlServer:
                 options.UseSqlServer(connectionString, o => o.MigrationsAssembly(SqlServerMigrations).EnableRetryOnFailure());
