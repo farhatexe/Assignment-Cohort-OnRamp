@@ -73,6 +73,12 @@ public sealed class SiteDefinition
     /// <summary>Site-specific structured fields, e.g. "price" -> ".product_main .price_color".</summary>
     public Dictionary<string, string> Fields { get; init; } = [];
 
+    /// <summary>
+    /// Phase 2 chunking: a regular expression for the paragraph that starts one record on a page
+    /// that lists many (a CSU course: "CS 165 Title Credits: 4"). A record's blocks stay together.
+    /// </summary>
+    public string? ChunkStartPattern { get; init; }
+
     /// <summary>Free-text compliance notes (robots.txt / terms review), shown in docs.</summary>
     public string? ComplianceNotes { get; init; }
 

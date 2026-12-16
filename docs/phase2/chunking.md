@@ -1,0 +1,62 @@
+# Chunking (Phase 2)
+
+Pages are cut into chunks along their Phase 1 structure (headings and blocks), never at a
+fixed number of characters. Code: `Scraper.Core/Indexing/Chunker.cs`.
+
+## Rules
+
+1. **Heading path.** The chunker walks the blocks and keeps the headings above each block
+   (`Course Info > Departments`). Each chunk stores the path above its first block. A heading
+   always stays with the content that follows it.
+2. **Labels stay with their value.** A short paragraph with no final punctuation, such as
+   Toronto's "Prerequisite" or "Exclusion", is kept with the block after it.
+3. **One record stays whole.** A CSU page lists about 50 courses under one heading. On such
+   sites a pattern in `config/sites.json` (`chunkStartPattern`) marks the paragraph that starts
+   a record (`CS 165 CS2--Data Structures Credits: 4`). The course's description and
+   prerequisites stay with it.
+4. **Large pieces are cut only where it is safe:**
+   - a table between rows, with the header row repeated (a row is never cut);
+   - a list between items;
+   - a long paragraph between sentences, each window repeating the previous one's last sentence.
+5. **Packing.** These units are packed into chunks up to the size limit. With overlap, a
+   chunk starts with the last unit of the one before it.
+6. **Duplicates.** The same block twice in a row is kept once (OCW repeats its description).
+
+What is embedded is the page title and the heading path, then the chunk text. For example:
+
+```text
+Computer Science-CS (CS) | Colorado State University Catalog > Courses
+CS 165 CS2--Data Structures Credits: 4 (3-2-0)
+Course Description: Object oriented concepts, ... Prerequisite: CS 162 with a minimum grade of C or ...
+```
+
+The chunk's content hash is the SHA-256 of that text. The same hash means the same embedding,
+so unchanged chunks are not embedded again (M4).
+
+## The two settings
+
+| Setting | Size limit | Overlap | CSU courses |
+|---|---|---|---|
+| `small` | 300 tokens | none | one per chunk |
+| `large` | 800 tokens | 1 unit | packed, several per chunk |
+
+`small` gives precise hits with little context around them. `large` gives fewer, fuller
+chunks: more context per hit, but more unrelated text in each one. M7 compares them on the
+30 evaluation questions (A3).
+
+Sizes on the crawled pages (tokens estimated at 4 characters each; from
+`ChunkerRealDataTests`, which also checks that no text is lost and no table row is cut):
+
+| Site | Pages | `small` chunks | median / p95 tokens | `large` chunks | median / p95 tokens |
+|---|---|---|---|---|---|
+| CSU (7,446 courses) | 144 | 7,602 | 100 / 196 | 1,365 | 740 / 794 |
+| Toronto | 475 | 1,103 | 212 / 294 | 677 | 197 / 784 |
+| MIT OCW | 200 | 482 | 252 / 297 | 210 | 494 / 777 |
+| Test site | 624 | 624 | 90 / 94 | 624 | 90 / 94 |
+
+## Known limits
+
+- An MIT page starts with one long navigation paragraph ("Browse Course Material Course
+  Info ...") that the Phase 1 content selector keeps. It becomes one noisy chunk per page.
+- Token counts are an estimate. Every chunk is far below the embedding model's limit
+  (8,192 tokens for nomic-embed-text).

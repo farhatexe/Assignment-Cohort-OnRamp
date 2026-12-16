@@ -102,9 +102,9 @@ string" gap does not apply.
 
 | # | Requirement | Status |
 |---|---|---|
-| A1 | Structure-aware chunking (headings, blocks; one CSU course per chunk); never split a table row | To do |
-| A2 | Each chunk stores document ID, version, source URL, site, heading path, order, content hash | To do |
-| A3 | Two chunking settings compared on the Part B questions | To do |
+| A1 | Structure-aware chunking (headings, blocks; one CSU course per chunk); never split a table row | Done (M3, [chunking.md](chunking.md)) |
+| A2 | Each chunk stores document ID, version, source URL, site, heading path, order, content hash | Doing (chunker gives path, order, hash in M3; stored with document, version, URL, site in M4) |
+| A3 | Two chunking settings compared on the Part B questions | Doing (settings `small` and `large` defined in M3; compared in M7) |
 | A4 | Embeddings stored in pgvector; choice justified against one alternative | To do |
 | A5 | New page version: only that page is re-chunked and re-embedded; old chunks stop being retrieved | To do |
 | A6 | A failed re-index does not leave the page half indexed | To do |

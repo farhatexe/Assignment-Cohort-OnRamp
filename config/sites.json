@@ -19,6 +19,7 @@
     "fields": {
       "subject": "h1.page-title"
     },
+    "chunkStartPattern": "^[A-Z]{2,4} \\d{3}[A-Z]{0,2} .*Credits?: ",
     "complianceNotes": "Reviewed 2026-12-07. robots.txt allows /general-catalog/courses-az/ (it blocks admin paths, /search/, /pdf/ and previous catalogs); no Crawl-delay. The CSU disclaimer has no rule against automated access. Public pages, no login. 1 request/s."
   },
   {
