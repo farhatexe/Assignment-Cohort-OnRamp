@@ -255,6 +255,44 @@ public enum JobKind
     Index,
 }
 
+/// <summary>
+/// One call to a model (Phase 2, PostgreSQL only): tokens, cost and duration.
+/// Summed, it gives the total indexing and evaluation cost.
+/// </summary>
+public class ModelCall
+{
+    public long Id { get; set; }
+
+    public DateTimeOffset At { get; set; }
+
+    /// <summary>Extraction, Answer, Judge or Embedding.</summary>
+    public required string Role { get; set; }
+
+    /// <summary>What the call was for, e.g. "extract" or "ask".</summary>
+    public required string Operation { get; set; }
+
+    public required string Provider { get; set; }
+
+    public required string Model { get; set; }
+
+    public long InputTokens { get; set; }
+
+    public long OutputTokens { get; set; }
+
+    public long CacheReadTokens { get; set; }
+
+    public long CacheWriteTokens { get; set; }
+
+    /// <summary>USD. Null when the model has no price in the configuration.</summary>
+    public decimal? CostUsd { get; set; }
+
+    public int DurationMs { get; set; }
+
+    public bool Succeeded { get; set; }
+
+    public string? Error { get; set; }
+}
+
 public class AppUser
 {
     public int Id { get; set; }

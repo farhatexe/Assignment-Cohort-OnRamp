@@ -38,6 +38,33 @@ public abstract class DatabaseFixture : IAsyncLifetime
     protected abstract Task<string> StartAsync();
 }
 
+/// <summary>
+/// Our database images, built from docker/ once per test run. Several fixtures start at the same
+/// time (the shared one and the API's own); building the same tag twice in parallel can fail.
+/// </summary>
+internal static class TestImages
+{
+    private static readonly Lazy<Task<string>> Postgres = new(() => BuildAsync("docker/postgres", "scraper-postgres:test"));
+    private static readonly Lazy<Task<string>> SqlServer = new(() => BuildAsync("docker/sqlserver", "scraper-sqlserver-fts:test"));
+
+    /// <summary>PostgreSQL 17 (Alpine) + pgvector, as in docker-compose.</summary>
+    public static Task<string> PostgresAsync() => Postgres.Value;
+
+    /// <summary>SQL Server + Full-Text Search, as in docker-compose.</summary>
+    public static Task<string> SqlServerAsync() => SqlServer.Value;
+
+    private static async Task<string> BuildAsync(string directory, string name)
+    {
+        var image = new ImageFromDockerfileBuilder()
+            .WithDockerfileDirectory(CommonDirectoryPath.GetGitDirectory(), directory)
+            .WithName(name)
+            .WithCleanUp(false)
+            .Build();
+        await image.CreateAsync();
+        return image.FullName;
+    }
+}
+
 public sealed class PostgresFixture : DatabaseFixture
 {
     private PostgreSqlContainer? _container;
@@ -54,15 +81,7 @@ public sealed class PostgresFixture : DatabaseFixture
 
     protected override async Task<string> StartAsync()
     {
-        // Same image as docker-compose: PostgreSQL 17 (Alpine) + pgvector.
-        var image = new ImageFromDockerfileBuilder()
-            .WithDockerfileDirectory(CommonDirectoryPath.GetGitDirectory(), "docker/postgres")
-            .WithName("scraper-postgres:test")
-            .WithCleanUp(false)
-            .Build();
-        await image.CreateAsync();
-
-        _container = new PostgreSqlBuilder(image.FullName).Build();
+        _container = new PostgreSqlBuilder(await TestImages.PostgresAsync()).Build();
         await _container.StartAsync();
         return _container.GetConnectionString();
     }
@@ -84,15 +103,7 @@ public sealed class SqlServerFixture : DatabaseFixture
 
     protected override async Task<string> StartAsync()
     {
-        // Same image as docker-compose: SQL Server + Full-Text Search.
-        var image = new ImageFromDockerfileBuilder()
-            .WithDockerfileDirectory(CommonDirectoryPath.GetGitDirectory(), "docker/sqlserver")
-            .WithName("scraper-sqlserver-fts:test")
-            .WithCleanUp(false)
-            .Build();
-        await image.CreateAsync();
-
-        _container = new MsSqlBuilder(image.FullName).Build();
+        _container = new MsSqlBuilder(await TestImages.SqlServerAsync()).Build();
         await _container.StartAsync();
 
         // The default connection string targets "master", where full-text search is not allowed.

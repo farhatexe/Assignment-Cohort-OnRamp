@@ -4,6 +4,7 @@
     <ProjectReference Include="..\Scraper.Data\Scraper.Data.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Anthropic" />
     <PackageReference Include="RabbitMQ.Client" />
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="Microsoft.Playwright" />

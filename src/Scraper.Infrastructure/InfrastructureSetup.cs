@@ -2,7 +2,9 @@ using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Scraper.Core.Ai;
 using Scraper.Data;
+using Scraper.Infrastructure.Ai;
 using Scraper.Infrastructure.Crawling;
 using Scraper.Infrastructure.Fetching;
 using Scraper.Infrastructure.Indexing;
@@ -17,7 +19,7 @@ namespace Scraper.Infrastructure;
 /// Registers everything shared by the API and the workers. All settings come from configuration,
 /// i.e. environment variables in Docker:
 ///   ConnectionStrings__Scraper, ConnectionStrings__Redis, ConnectionStrings__RabbitMq,
-///   Database__Provider, Crawler__*, Indexing__*.
+///   Database__Provider, Crawler__*, Indexing__*, Ai__* (and ANTHROPIC_API_KEY).
 /// </summary>
 public static class InfrastructureSetup
 {
@@ -31,6 +33,7 @@ public static class InfrastructureSetup
         }
 
         services.AddScraperDatabase(config);
+        services.AddAiModels(config);
 
         var redis = config.GetConnectionString("Redis") ?? "localhost:6379";
         services.AddSingleton<IConnectionMultiplexer>(_ =>
@@ -58,6 +61,17 @@ public static class InfrastructureSetup
         services.AddHttpClient(RobotsCache.HttpClientName, ConfigureClient)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All });
 
+        return services;
+    }
+
+    /// <summary>Phase 2 models behind <see cref="IModels"/>; which ones is configuration (<see cref="AiOptions"/>).</summary>
+    public static IServiceCollection AddAiModels(this IServiceCollection services, IConfiguration config)
+    {
+        services.Configure<AiOptions>(config.GetSection(AiOptions.Section));
+        var provider = DatabaseSetup.GetProvider(config);
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ModelUsageLog>(sp, provider));
+        services.AddSingleton<IModels, ModelRegistry>();
+        services.AddHttpClient(OllamaEmbeddingModel.ClientName, c => c.Timeout = TimeSpan.FromMinutes(5)); // first call loads the model
         return services;
     }
 

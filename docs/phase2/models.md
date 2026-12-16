@@ -1,0 +1,67 @@
+# Models (Phase 2)
+
+All model calls go through one entry point, `IModels`. Code asks for a role, never for a
+model name. Configuration decides which model serves each role.
+
+```csharp
+var answer = await models.Chat(ModelRole.Answer).CompleteAsync(new ChatRequest(system, prompt, "ask"));
+var vectors = await models.Embedding.EmbedAsync(chunks, EmbeddingPurpose.Document);
+```
+
+## Roles and defaults (decisions D1, D2)
+
+| Role | Default model | Effort | Used for |
+|---|---|---|---|
+| `Extraction` | Claude Haiku 5.5 (`claude-haiku-5-5`) | medium | Entities and relations from each chunk (many calls) |
+| `Answer` | Claude Opus 5.5 (`claude-opus-5-5`) | high | Cited answers |
+| `Judge` | Claude Opus 5.5 | high | Grading answers in the evaluation |
+| Embedding | Ollama `nomic-embed-text` (768 values) | — | Vectors for chunks and questions |
+
+*Effort* sets how much the model thinks before answering: more effort is better on hard
+questions and costs more tokens.
+
+The 50-chunk test in M9 checks D1: Haiku's extractions are compared with Opus's before
+the full run.
+
+## Providers
+
+| Provider | Kind | Notes |
+|---|---|---|
+| `Claude` | chat | Official Anthropic SDK. JSON answers follow a schema (structured output). Long system prompts can be cached. Opus gets the server-side *refusal fallback*: if it declines in a category that has a recommended fallback model, that model answers in the same call. Haiku 5.5 has no such fallback. |
+| `Ollama` | embedding | Local server, no cost per call, no text leaves the machine. Adds the `search_document:` / `search_query:` prefixes that nomic expects. |
+| `Fake` | both | For tests and for running without a key or cost. Chat answers are canned. Embeddings are word hashes, so texts that share words get similar vectors. |
+
+## Settings
+
+| Environment variable | Default |
+|---|---|
+| `ANTHROPIC_API_KEY` | none. Put it in `.env` only (git ignores `.env`). |
+| `Ai__Chat__Provider` (`AI_CHAT_PROVIDER` in `.env`) | `Claude` (or `Fake`) |
+| `Ai__Chat__Roles__{Role}__Model`, `__Effort` | see the table above |
+| `Ai__Embedding__Provider`, `__Model`, `__Dimensions`, `__Url` | `Ollama`, `nomic-embed-text`, `768`, `http://ollama:11434` |
+| `Ai__Prices__{model}__Input`, `__Output`, `__CacheRead`, `__CacheWrite` | USD per million tokens, see below |
+
+Services start without a key. Only a call that needs Claude fails when the key is missing.
+
+## Cost log
+
+Every call, successful or failed, adds a row to `ModelCalls`. The row holds the role,
+the operation, the model, the input and output tokens, cache reads and writes, the cost
+in USD, the duration, and the error if any. The cost uses the model that actually answered,
+because a refusal fallback can hand the call to another model.
+
+`GET /ai/usage` (admin) adds the rows up per role and model and gives the total cost. The
+report takes its "total indexing cost" from here.
+
+| Model | Input | Output | Cache read | Cache write (5 min) |
+|---|---|---|---|---|
+| Claude Opus 5.5 | $4 | $20 | $0.20 | $5 |
+| Claude Haiku 5.5 | $0.10 | $0.50 | $0.01 | $0.125 |
+| Ollama, Fake | free | free | | |
+
+Prices are USD per million tokens, from Anthropic's pricing page in December 2026.
+Haiku 5.5 costs 5 times more for prompts above 100K tokens. Our prompts are one chunk,
+far below that. A model with no configured price is logged with no cost and counted as
+"unpriced".
+
+`ModelCalls` exists only on PostgreSQL (decision D4). On SQL Server, `/ai/usage` answers 501.

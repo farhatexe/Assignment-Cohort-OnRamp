@@ -1,0 +1,87 @@
+using Scraper.Core.Ai;
+
+namespace Scraper.Infrastructure.Ai;
+
+/// <summary>
+/// Which models Phase 2 uses (environment: Ai__*). Defaults follow decisions D1 and D2:
+///   Ai__Chat__Provider = Claude | Fake
+///   Ai__Chat__Roles__Extraction__Model = claude-haiku-5-5   (and __Effort)
+///   Ai__Chat__Roles__Answer__Model = claude-opus-5-5
+///   Ai__Embedding__Provider = Ollama | Fake, Ai__Embedding__Model, __Dimensions, __Url
+///   Ai__Prices__{model}__Input / __Output / __CacheRead / __CacheWrite (USD per million tokens)
+/// The Claude key is read from ANTHROPIC_API_KEY, never from a file in the repository.
+/// </summary>
+public sealed class AiOptions
+{
+    public const string Section = "Ai";
+
+    public ChatOptions Chat { get; set; } = new();
+
+    public EmbeddingOptions Embedding { get; set; } = new();
+
+    /// <summary>
+    /// USD per million tokens, from Anthropic's pricing page (December 2026). Input is the uncached
+    /// part of the prompt; a cache write costs 1.25x input (5-minute cache). Haiku 5.5 costs 5x more
+    /// for prompts above 100K tokens; our prompts are one chunk, far below that.
+    /// </summary>
+    public Dictionary<string, ModelPrice> Prices { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["claude-opus-5-5"] = new() { Input = 4m, Output = 20m, CacheRead = 0.20m, CacheWrite = 5m },
+        ["claude-haiku-5-5"] = new() { Input = 0.10m, Output = 0.50m, CacheRead = 0.01m, CacheWrite = 0.125m },
+    };
+}
+
+public sealed class ChatOptions
+{
+    public string Provider { get; set; } = "Claude";
+
+    public Dictionary<ModelRole, RoleOptions> Roles { get; set; } = new()
+    {
+        [ModelRole.Extraction] = new() { Model = "claude-haiku-5-5", Effort = "medium" },
+        [ModelRole.Answer] = new() { Model = "claude-opus-5-5", Effort = "high" },
+        [ModelRole.Judge] = new() { Model = "claude-opus-5-5", Effort = "high" },
+    };
+}
+
+public sealed class RoleOptions
+{
+    public string Model { get; set; } = string.Empty;
+
+    /// <summary>low | medium | high | xhigh | max. How hard the model thinks (and how many tokens it spends).</summary>
+    public string Effort { get; set; } = "medium";
+}
+
+public sealed class EmbeddingOptions
+{
+    public string Provider { get; set; } = "Ollama";
+
+    public string Model { get; set; } = "nomic-embed-text";
+
+    /// <summary>Length of every vector; the database column is created with this size.</summary>
+    public int Dimensions { get; set; } = 768;
+
+    public string Url { get; set; } = "http://ollama:11434";
+
+    /// <summary>nomic-embed-text expects these task prefixes; empty for models that do not.</summary>
+    public string DocumentPrefix { get; set; } = "search_document: ";
+
+    public string QueryPrefix { get; set; } = "search_query: ";
+
+    /// <summary>Texts per request to the embedding server.</summary>
+    public int BatchSize { get; set; } = 32;
+}
+
+/// <summary>USD per million tokens.</summary>
+public sealed class ModelPrice
+{
+    public decimal Input { get; set; }
+
+    public decimal Output { get; set; }
+
+    public decimal CacheRead { get; set; }
+
+    public decimal CacheWrite { get; set; }
+
+    public decimal CostOf(ModelUsage u) =>
+        ((u.InputTokens * Input) + (u.OutputTokens * Output) + (u.CacheReadTokens * CacheRead) + (u.CacheWriteTokens * CacheWrite)) / 1_000_000m;
+}

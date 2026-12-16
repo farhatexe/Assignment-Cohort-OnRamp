@@ -176,6 +176,14 @@ public abstract class CrawlStoreTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task Phase2_tables_exist_only_on_PostgreSQL()
+    {
+        await using var db = fixture.CreateContext();
+        var modelCalls = db.Model.FindEntityType(typeof(ModelCall));
+        Assert.Equal(fixture.Provider == DatabaseProvider.PostgreSql, modelCalls is not null);
+    }
+
+    [Fact]
     public async Task Full_text_search_ranks_highlights_and_filters_by_site()
     {
         var token = "zebra" + Guid.NewGuid().ToString("N")[..6];

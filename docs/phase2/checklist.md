@@ -92,10 +92,10 @@ string" gap does not apply.
 | 1 | Track declared in the README | Done |
 | 2 | All embedding and LLM work runs as queued jobs on the workers, never inside an API request | Doing (index queue ready in M1; used from M4) |
 | 3 | Reuse Phase 1 retries, backoff and dead-letter queue for model jobs | Done (M1) |
-| 4 | Model calls behind one interface (embedding, LLM, re-ranker), model chosen by configuration | To do |
+| 4 | Model calls behind one interface (embedding, LLM, re-ranker), model chosen by configuration | Done for embedding and LLM (M2, [models.md](models.md)); re-ranker in M15 |
 | 5 | Model choice justified, one alternative each | Doing (D1; the 50-chunk test gives the evidence) |
 | 6 | Cache by content hash: unchanged content is never embedded or extracted twice | To do |
-| 7 | Total indexing cost reported | To do |
+| 7 | Total indexing cost reported | Doing (every call logged with its cost, `GET /ai/usage`, M2; figure in the report, M16) |
 | 8 | Phase 1 gaps fixed and noted in the report (section 4) | Doing (G1–G3 fixed in M1; report in M16) |
 
 ### Part A — RAG core (25)

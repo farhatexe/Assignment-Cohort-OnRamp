@@ -87,3 +87,10 @@ internal static class Json
     public static IReadOnlyDictionary<string, string> Map(string? json) =>
         string.IsNullOrEmpty(json) ? new Dictionary<string, string>() : JsonSerializer.Deserialize<Dictionary<string, string>>(json, Web) ?? [];
 }
+
+/// <summary>Model usage so far. UnpricedCalls: calls to a model with no configured price, not in TotalCostUsd.</summary>
+public sealed record UsageResponse(decimal TotalCostUsd, int Calls, int UnpricedCalls, IReadOnlyList<UsageRow> ByModel);
+
+public sealed record UsageRow(
+    string Role, string Model, int Calls, int Failed, long InputTokens, long OutputTokens, long CacheReadTokens, long CacheWriteTokens,
+    decimal CostUsd, int UnpricedCalls);

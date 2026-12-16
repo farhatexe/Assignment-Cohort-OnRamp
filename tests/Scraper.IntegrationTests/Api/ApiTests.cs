@@ -261,6 +261,29 @@ public sealed class ApiTests(ApiFixture api)
         Assert.Equal(CrawlTaskStatus.Queued, task.Status);
     }
 
+    // ---------- Phase 2: model usage ----------
+
+    [Fact]
+    public async Task Admin_sees_model_usage_and_cost_per_role_and_model()
+    {
+        var model = $"test-model-{Guid.NewGuid():N}"[..40];
+        await api.WithScopeAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<ScraperDbContext>();
+            db.ModelCalls.AddRange(
+                new ModelCall { At = DateTimeOffset.UtcNow, Role = "Judge", Operation = "grade", Provider = "Claude", Model = model, InputTokens = 100, OutputTokens = 10, CostUsd = 0.25m, Succeeded = true },
+                new ModelCall { At = DateTimeOffset.UtcNow, Role = "Judge", Operation = "grade", Provider = "Claude", Model = model, InputTokens = 50, CostUsd = 0.5m, Succeeded = false, Error = "timeout" });
+            return await db.SaveChangesAsync();
+        });
+
+        var usage = await (await api.ClientAsync("admin")).GetFromJsonAsync<UsageResponse>("/ai/usage", Json);
+        var row = Assert.Single(usage!.ByModel, r => r.Model == model);
+        Assert.Equal(("Judge", 2, 1, 150L, 10L, 0.75m), (row.Role, row.Calls, row.Failed, row.InputTokens, row.OutputTokens, row.CostUsd));
+        Assert.True(usage.TotalCostUsd >= 0.75m);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await api.ClientAsync("viewer")).GetAsync("/ai/usage")).StatusCode);
+    }
+
     [Fact]
     public async Task Swagger_document_is_served()
     {

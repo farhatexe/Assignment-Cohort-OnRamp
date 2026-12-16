@@ -27,6 +27,9 @@ public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbCo
 
     public DbSet<AppUser> Users => Set<AppUser>();
 
+    /// <summary>Phase 2 (PostgreSQL only, decision D4).</summary>
+    public DbSet<ModelCall> ModelCalls => Set<ModelCall>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // PostgreSQL stores JSON as jsonb (queryable, and Phase 2 can index it). SQL Server uses nvarchar(max).
@@ -128,6 +131,31 @@ public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbCo
             e.Property(x => x.UserName).HasMaxLength(100);
             e.Property(x => x.Role).HasMaxLength(20);
             e.HasIndex(x => x.UserName).IsUnique();
+        });
+
+        // Phase 2 tables exist only on PostgreSQL (decision D4): the SQL Server model leaves them out,
+        // so its migrations do not change.
+        if (Database.IsNpgsql())
+        {
+            ConfigurePhase2(modelBuilder);
+        }
+        else
+        {
+            modelBuilder.Ignore<ModelCall>();
+        }
+    }
+
+    private static void ConfigurePhase2(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ModelCall>(e =>
+        {
+            e.Property(x => x.Role).HasMaxLength(20);
+            e.Property(x => x.Operation).HasMaxLength(50);
+            e.Property(x => x.Provider).HasMaxLength(20);
+            e.Property(x => x.Model).HasMaxLength(100);
+            e.Property(x => x.CostUsd).HasPrecision(18, 8);
+            e.Property(x => x.Error).HasMaxLength(2000);
+            e.HasIndex(x => x.At);
         });
     }
 }
