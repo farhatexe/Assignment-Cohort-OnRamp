@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Scraper.Core.Crawling;
+using Scraper.Core.Indexing;
 using Scraper.Core.Sites;
 using Scraper.Core.Urls;
 using Scraper.Data;
@@ -17,7 +18,8 @@ namespace Scraper.Infrastructure;
 ///   3. Queue: publish the job (persistent, confirmed by the broker).
 /// Used by the API (start crawl, retry DLQ) and by workers (links found on a page).
 /// </summary>
-public sealed class CrawlCoordinator(ScraperDbContext db, CrawlStore store, SeenSet seen, IJobPublisher queue, SiteCatalog sites)
+public sealed class CrawlCoordinator(
+    ScraperDbContext db, CrawlStore store, SeenSet seen, IJobPublisher queue, IIndexPublisher indexQueue, SiteCatalog sites)
 {
     public async Task<Crawl> StartCrawlAsync(string siteKey, CrawlMode mode, int? maxPages, int? maxDepth, string? user, CancellationToken ct)
     {
@@ -67,7 +69,7 @@ public sealed class CrawlCoordinator(ScraperDbContext db, CrawlStore store, Seen
         }
     }
 
-    /// <summary>Admin action: send a dead-lettered URL back to the queue with a fresh attempt counter.</summary>
+    /// <summary>Admin action: send a dead-lettered job back to its queue with a fresh attempt counter.</summary>
     public async Task<bool> RetryDeadLetterAsync(long deadLetterId, CancellationToken ct)
     {
         var dead = await db.DeadLetters.FirstOrDefaultAsync(d => d.Id == deadLetterId, ct);
@@ -79,6 +81,15 @@ public sealed class CrawlCoordinator(ScraperDbContext db, CrawlStore store, Seen
         dead.Status = DeadLetterStatus.Retried;
         dead.RetriedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
+
+        if (dead.Kind == JobKind.Index)
+        {
+            // The page was crawled fine; only its indexing failed. Send the same job again, attempt 1.
+            var job = JobJson.Deserialize<IndexJob>(
+                dead.Payload ?? throw new InvalidOperationException($"Dead letter {dead.Id} has no job payload."));
+            await indexQueue.PublishAsync(job with { Attempt = 1, LastError = null }, ct: ct);
+            return true;
+        }
 
         await store.SetTaskStatusAsync(dead.CrawlId, dead.UrlHash, CrawlTaskStatus.Queued, 0, null, ct);
         await db.Crawls.Where(c => c.Id == dead.CrawlId)

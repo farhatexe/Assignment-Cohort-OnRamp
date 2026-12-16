@@ -93,12 +93,13 @@
         else
         {
             <table>
-                <thead><tr><th>URL</th><th>Site</th><th>Attempts</th><th>Last error</th><th>Failed at</th><th></th></tr></thead>
+                <thead><tr><th>URL</th><th>Job</th><th>Site</th><th>Attempts</th><th>Last error</th><th>Failed at</th><th></th></tr></thead>
                 <tbody>
                 @foreach (var d in Model.DeadLetters)
                 {
                     <tr>
                         <td class="url">@d.Url</td>
+                        <td>@d.Kind</td>
                         <td>@d.Site</td>
                         <td>@d.Attempts</td>
                         <td>@d.LastError</td>

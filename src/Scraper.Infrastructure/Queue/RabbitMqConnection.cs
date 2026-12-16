@@ -4,7 +4,7 @@ namespace Scraper.Infrastructure.Queue;
 
 /// <summary>
 /// One long-lived AMQP connection per process (channels are cheap, connections are not).
-/// The first use connects and declares the topology; the client reconnects automatically.
+/// The first use connects and declares the queues of every job type; the client reconnects automatically.
 /// </summary>
 public sealed class RabbitMqConnection(string uri, string clientName) : IAsyncDisposable
 {
@@ -48,7 +48,10 @@ public sealed class RabbitMqConnection(string uri, string clientName) : IAsyncDi
 
             _connection = await factory.CreateConnectionAsync(ct);
             await using var channel = await _connection.CreateChannelAsync(cancellationToken: ct);
-            await JobQueue.DeclareTopologyAsync(channel, ct);
+            foreach (var topology in QueueTopology.All)
+            {
+                await topology.DeclareAsync(channel, ct);
+            }
             return _connection;
         }
         finally

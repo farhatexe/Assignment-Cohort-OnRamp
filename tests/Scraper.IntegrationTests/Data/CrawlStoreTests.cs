@@ -150,6 +150,32 @@ public abstract class CrawlStoreTests(DatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task Index_dead_letter_sits_beside_the_crawl_one_and_leaves_the_crawl_task_alone()
+    {
+        var crawl = await StartCrawlAsync();
+        var url = UniqueUrl();
+        var hash = UrlNormalizer.Hash(url);
+        await RegisterAsync(crawl.Id, url);
+
+        await using (var db = fixture.CreateContext())
+        {
+            var store = new CrawlStore(db);
+            await store.AddIndexDeadLetterAsync(crawl.Id, Site, url, hash, 2, "Model timeout", "{\"version\":1}", default);
+            await store.AddIndexDeadLetterAsync(crawl.Id, Site, url, hash, 3, "Invalid JSON", "{\"version\":2}", default);
+            Assert.Equal(CrawlTaskStatus.Queued, (await store.GetTaskAsync(crawl.Id, hash, default))!.Status);
+
+            await store.AddDeadLetterAsync(crawl.Id, Site, url, hash, 0, 4, "HTTP 500", default);
+            Assert.Equal(CrawlTaskStatus.DeadLettered, (await store.GetTaskAsync(crawl.Id, hash, default))!.Status);
+        }
+
+        await using var check = fixture.CreateContext();
+        var dead = await check.DeadLetters.Where(d => d.CrawlId == crawl.Id).OrderBy(d => d.Kind).ToListAsync();
+        Assert.Equal([JobKind.Crawl, JobKind.Index], dead.Select(d => d.Kind));
+        Assert.Null(dead[0].Payload);
+        Assert.Equal((3, "Invalid JSON", "{\"version\":2}"), (dead[1].Attempts, dead[1].LastError, dead[1].Payload));
+    }
+
+    [Fact]
     public async Task Full_text_search_ranks_highlights_and_filters_by_site()
     {
         var token = "zebra" + Guid.NewGuid().ToString("N")[..6];

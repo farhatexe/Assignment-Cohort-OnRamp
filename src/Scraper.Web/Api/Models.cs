@@ -32,7 +32,7 @@ public sealed record SiteInfo(string Key, string Name, string FetchMode, IReadOn
 
 public sealed record DeadLetterInfo(
     long Id, Guid CrawlId, string Site, string Url, int Attempts, string LastError, string Status,
-    DateTimeOffset FirstFailedAt, DateTimeOffset LastFailedAt, DateTimeOffset? RetriedAt);
+    DateTimeOffset FirstFailedAt, DateTimeOffset LastFailedAt, DateTimeOffset? RetriedAt, string Kind = "Crawl");
 
 public sealed record Paged<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize)
 {

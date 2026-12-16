@@ -31,8 +31,8 @@ flowchart LR
 | `api` | REST API, JWT login, Swagger. Creates the database and runs migrations at startup. Publishes the start URLs of a crawl. | stateless |
 | `web` | Razor Pages UI. Calls only the API, never the database. | stateless |
 | `worker` (×N) | Consumes jobs: robots.txt → rate limit → fetch → clean → store → queue links. Scaled with `--scale worker=N`. | stateless |
-| `rabbitmq` | Work queue (quorum queue `crawl.jobs`), delay queues for retries, poison queue. | durable volume |
-| `postgres` / `sqlserver` | Pages, raw fetches, documents and their versions, links, crawl tasks, dead letters, users. | durable volume |
+| `rabbitmq` | Work queue (quorum queue `crawl.jobs`), delay queues for retries, poison queue. Phase 2 adds the same set for indexing (`index.jobs`, `index.retry.*`, `index.poison`). | durable volume |
+| `postgres` / `sqlserver` | Pages, raw fetches, documents and their versions, links, crawl tasks, dead letters, users. PostgreSQL runs our image `docker/postgres` (PostgreSQL 17 + pgvector). | durable volume |
 | `redis` | Shared rate-limit buckets, per-crawl seen set, robots.txt cache, worker heartbeats, counters. | volume (can be lost safely, see below) |
 | `browser` | Headless Chromium (Playwright run-server). Workers connect over WebSocket for `fetchMode: Browser` sites. | stateless |
 | `testsite` | Local site used for tests, the benchmark and the demo. | page volume |

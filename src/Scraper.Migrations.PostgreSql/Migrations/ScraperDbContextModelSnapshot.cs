@@ -168,6 +168,11 @@ namespace Scraper.Migrations.PostgreSql.Migrations
                     b.Property<DateTimeOffset>("FirstFailedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("LastError")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -175,6 +180,9 @@ namespace Scraper.Migrations.PostgreSql.Migrations
 
                     b.Property<DateTimeOffset>("LastFailedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Payload")
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset?>("RetriedAt")
                         .HasColumnType("timestamp with time zone");
@@ -203,7 +211,7 @@ namespace Scraper.Migrations.PostgreSql.Migrations
 
                     b.HasIndex("Status");
 
-                    b.HasIndex("CrawlId", "UrlHash")
+                    b.HasIndex("Kind", "CrawlId", "UrlHash")
                         .IsUnique();
 
                     b.ToTable("DeadLetters");

@@ -24,7 +24,8 @@ public sealed record FetchOutcome(
     CleanedPage? Cleaned,
     int Attempt = 1);
 
-public sealed record SaveResult(ChangeKind Change, int Version, IReadOnlyList<string> ValidationErrors)
+/// <param name="DocumentId">Set when this call stored a new version (the document it belongs to).</param>
+public sealed record SaveResult(ChangeKind Change, int Version, IReadOnlyList<string> ValidationErrors, Guid? DocumentId = null)
 {
     public bool Rejected => ValidationErrors.Count > 0;
 }
@@ -150,6 +151,7 @@ public sealed class CrawlStore(ScraperDbContext db)
         var newHash = o.Cleaned is null ? null : ChangeDetector.ComputeHash(o.Cleaned);
         var change = ChangeDetector.Detect(page.ContentHash, newHash, o.NotModified);
         var version = page.CurrentVersion;
+        Guid? documentId = null;
         IReadOnlyList<string> errors = [];
 
         if (change != ChangeKind.Unchanged && o.Cleaned is not null && newHash is not null)
@@ -160,7 +162,7 @@ public sealed class CrawlStore(ScraperDbContext db)
 
             if (errors.Count == 0)
             {
-                await AddVersionAsync(page, o, newHash, version, ct);
+                documentId = await AddVersionAsync(page, o, newHash, version, ct);
             }
             else
             {
@@ -207,10 +209,10 @@ public sealed class CrawlStore(ScraperDbContext db)
             : CrawlTaskStatus.Succeeded;
         await SetTaskStatusAsync(o.CrawlId, o.UrlHash, status, o.Attempt, errors.Count > 0 ? string.Join("; ", errors) : null, ct);
 
-        return new SaveResult(errors.Count > 0 ? ChangeKind.Unchanged : change, version, errors);
+        return new SaveResult(errors.Count > 0 ? ChangeKind.Unchanged : change, version, errors, documentId);
     }
 
-    private async Task AddVersionAsync(Page page, FetchOutcome o, string hash, int version, CancellationToken ct)
+    private async Task<Guid> AddVersionAsync(Page page, FetchOutcome o, string hash, int version, CancellationToken ct)
     {
         var cleaned = o.Cleaned!;
         var blocksJson = JsonSerializer.Serialize(cleaned.Blocks, Json);
@@ -280,6 +282,8 @@ public sealed class CrawlStore(ScraperDbContext db)
                 Text = Truncate(link.Text, 500)!,
             });
         }
+
+        return document.Id;
     }
 
     /// <summary>A page that now answers 404/410 is marked removed. Nothing is deleted.</summary>
@@ -305,16 +309,32 @@ public sealed class CrawlStore(ScraperDbContext db)
             .ExecuteUpdateAsync(s => s.SetProperty(d => d.IsRemoved, removed), ct);
     }
 
-    /// <summary>Adds or refreshes the dead-letter entry for a URL of a crawl.</summary>
+    /// <summary>Adds or refreshes the dead-letter entry for a URL of a crawl, and marks its task dead-lettered.</summary>
     public async Task AddDeadLetterAsync(Guid crawlId, string siteKey, string url, string urlHash, int depth, int attempts, string error, CancellationToken ct)
+    {
+        await UpsertDeadLetterAsync(JobKind.Crawl, crawlId, siteKey, url, urlHash, depth, attempts, error, payload: null, ct);
+        await SetTaskStatusAsync(crawlId, urlHash, CrawlTaskStatus.DeadLettered, attempts, Truncate(error, 2000), ct);
+    }
+
+    /// <summary>
+    /// Adds or refreshes the dead-letter entry for a failed index job (Phase 2). The crawl and its
+    /// tasks are not touched: the page itself was crawled fine. <paramref name="payload"/> is the job
+    /// as JSON, so an admin retry can send exactly that job again.
+    /// </summary>
+    public Task AddIndexDeadLetterAsync(Guid crawlId, string siteKey, string url, string urlHash, int attempts, string error, string payload, CancellationToken ct) =>
+        UpsertDeadLetterAsync(JobKind.Index, crawlId, siteKey, url, urlHash, depth: 0, attempts, error, payload, ct);
+
+    private async Task UpsertDeadLetterAsync(
+        JobKind kind, Guid crawlId, string siteKey, string url, string urlHash, int depth, int attempts, string error, string? payload, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         error = Truncate(error, 2000)!;
-        var existing = await db.DeadLetters.FirstOrDefaultAsync(d => d.CrawlId == crawlId && d.UrlHash == urlHash, ct);
+        var existing = await db.DeadLetters.FirstOrDefaultAsync(d => d.Kind == kind && d.CrawlId == crawlId && d.UrlHash == urlHash, ct);
         if (existing is null)
         {
             db.DeadLetters.Add(new DeadLetter
             {
+                Kind = kind,
                 CrawlId = crawlId,
                 SiteKey = siteKey,
                 Url = url,
@@ -324,6 +344,7 @@ public sealed class CrawlStore(ScraperDbContext db)
                 LastError = error,
                 FirstFailedAt = now,
                 LastFailedAt = now,
+                Payload = payload,
             });
         }
         else
@@ -332,6 +353,7 @@ public sealed class CrawlStore(ScraperDbContext db)
             existing.LastError = error;
             existing.LastFailedAt = now;
             existing.Status = DeadLetterStatus.Pending;
+            existing.Payload = payload;
         }
 
         try
@@ -342,8 +364,6 @@ public sealed class CrawlStore(ScraperDbContext db)
         {
             db.ChangeTracker.Clear(); // a concurrent duplicate already recorded it
         }
-
-        await SetTaskStatusAsync(crawlId, urlHash, CrawlTaskStatus.DeadLettered, attempts, error, ct);
     }
 
     /// <summary>Marks the crawl completed once no task is waiting or retrying.</summary>

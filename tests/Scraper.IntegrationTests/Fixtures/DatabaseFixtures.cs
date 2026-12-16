@@ -40,14 +40,29 @@ public abstract class DatabaseFixture : IAsyncLifetime
 
 public sealed class PostgresFixture : DatabaseFixture
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    private PostgreSqlContainer? _container;
 
     public override DatabaseProvider Provider => DatabaseProvider.PostgreSql;
 
-    public override Task DisposeAsync() => _container.DisposeAsync().AsTask();
+    public override async Task DisposeAsync()
+    {
+        if (_container is not null)
+        {
+            await _container.DisposeAsync();
+        }
+    }
 
     protected override async Task<string> StartAsync()
     {
+        // Same image as docker-compose: PostgreSQL 17 (Alpine) + pgvector.
+        var image = new ImageFromDockerfileBuilder()
+            .WithDockerfileDirectory(CommonDirectoryPath.GetGitDirectory(), "docker/postgres")
+            .WithName("scraper-postgres:test")
+            .WithCleanUp(false)
+            .Build();
+        await image.CreateAsync();
+
+        _container = new PostgreSqlBuilder(image.FullName).Build();
         await _container.StartAsync();
         return _container.GetConnectionString();
     }

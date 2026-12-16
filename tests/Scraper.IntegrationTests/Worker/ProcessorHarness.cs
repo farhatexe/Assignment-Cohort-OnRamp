@@ -2,11 +2,13 @@ using System.Collections.Concurrent;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Scraper.Core.Crawling;
+using Scraper.Core.Indexing;
 using Scraper.Core.Sites;
 using Scraper.Data;
 using Scraper.Infrastructure;
 using Scraper.Infrastructure.Crawling;
 using Scraper.Infrastructure.Fetching;
+using Scraper.Infrastructure.Indexing;
 using Scraper.Infrastructure.Queue;
 using Scraper.Infrastructure.Redis;
 using Scraper.Infrastructure.Sites;
@@ -25,13 +27,15 @@ public sealed class ProcessorHarness : IAsyncDisposable
 
     /// <param name="site">A real site definition (e.g. from config/sites.json); a throw-away one when null.</param>
     /// <param name="web">The website to talk to; <see cref="Web"/> (a scripted fake) when null.</param>
+    /// <param name="indexing">Publish an index job for each new version (Phase 2); off by default, as in production.</param>
     public ProcessorHarness(
         DatabaseFixture db,
         RedisFixture redis,
         int maxAttempts = 3,
         int timeoutMs = 2000,
         SiteDefinition? site = null,
-        HttpMessageHandler? web = null)
+        HttpMessageHandler? web = null,
+        bool indexing = false)
     {
         Host = site is null ? $"site-{Guid.NewGuid():N}.test" : new Uri(site.StartUrls[0]).Host;
         Site = site ?? new SiteDefinition
@@ -54,6 +58,7 @@ public sealed class ProcessorHarness : IAsyncDisposable
             o.BaseDelaySeconds = 0.5;
             o.MaxDelaySeconds = 5;
         });
+        services.Configure<IndexingOptions>(o => o.Enabled = indexing);
         services.AddDbContext<ScraperDbContext>(o => DatabaseSetup.Configure(o, db.Provider, db.ConnectionString));
         services.AddScoped<CrawlStore>();
         services.AddSingleton<IConnectionMultiplexer>(_ => redis.Connect());
@@ -62,6 +67,7 @@ public sealed class ProcessorHarness : IAsyncDisposable
         services.AddSingleton<RobotsCache>();
         services.AddSingleton(new SiteCatalog([Site]));
         services.AddSingleton<IJobPublisher>(Published);
+        services.AddSingleton<IIndexPublisher>(PublishedIndex);
         services.AddSingleton<IHttpClientFactory>(new FakeClientFactory(web ?? Web, TimeSpan.FromMilliseconds(timeoutMs)));
         services.AddSingleton<IPageFetcher, HttpPageFetcher>();
         services.AddScoped<CrawlCoordinator>();
@@ -76,6 +82,8 @@ public sealed class ProcessorHarness : IAsyncDisposable
     public FakeSite Web { get; } = new();
 
     public RecordingPublisher Published { get; } = new();
+
+    public RecordingIndexPublisher PublishedIndex { get; } = new();
 
     public string Url(string path) => $"https://{Host}{path}";
 
@@ -112,6 +120,12 @@ public sealed class ProcessorHarness : IAsyncDisposable
     {
         await using var scope = _services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<CrawlJobProcessor>().ProcessAsync(job, redelivered, default);
+    }
+
+    public async Task<T> WithScopeAsync<T>(Func<IServiceProvider, Task<T>> action)
+    {
+        await using var scope = _services.CreateAsyncScope();
+        return await action(scope.ServiceProvider);
     }
 
     public async Task<T> QueryAsync<T>(Func<ScraperDbContext, Task<T>> query)
@@ -169,6 +183,17 @@ public sealed class RecordingPublisher : IJobPublisher
     public Task PublishAsync(CrawlJob job, TimeSpan? delay = null, CancellationToken ct = default)
     {
         Jobs.Enqueue((job, delay));
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class RecordingIndexPublisher : IIndexPublisher
+{
+    public ConcurrentQueue<IndexJob> Jobs { get; } = new();
+
+    public Task PublishAsync(IndexJob job, TimeSpan? delay = null, CancellationToken ct = default)
+    {
+        Jobs.Enqueue(job);
         return Task.CompletedTask;
     }
 }

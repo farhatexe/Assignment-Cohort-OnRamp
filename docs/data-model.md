@@ -105,7 +105,7 @@ erDiagram
 | `Documents` | The **latest** cleaned version of a page. Search and listings read this table only. |
 | `DocumentVersions` | Every version ever stored. Never updated. |
 | `Links` | Outgoing links of each version, in page order. |
-| `DeadLetters` | URLs that failed for good, with the last error and the attempt count. |
+| `DeadLetters` | Jobs that failed for good, with the last error and the attempt count. `Kind` says which queue: `Crawl` (a URL) or `Index` (Phase 2 indexing of a document version; the job is kept as JSON in `Payload` so a retry sends it again). |
 
 ## Cleaned document
 
@@ -156,7 +156,7 @@ Delivery is at-least-once, so the same job may run twice. The database makes the
 | `PageFetches (PageId, CrawlId)` | Two raw fetches for one page in one crawl |
 | `DocumentVersions (DocumentId, Version)` | Two workers both writing "version 3" |
 | `Links (DocumentVersionId, Ordinal)` | Duplicate links |
-| `DeadLetters (CrawlId, UrlHash)` | The same failure recorded twice |
+| `DeadLetters (Kind, CrawlId, UrlHash)` | The same failure recorded twice |
 
 A unique-key violation is read as "another worker already did this", not as an error. The worker
 also checks the task status first: a task that is already final is skipped.

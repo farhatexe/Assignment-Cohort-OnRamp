@@ -118,7 +118,8 @@ public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbCo
             e.Property(x => x.UrlHash).HasMaxLength(HashLength);
             e.Property(x => x.LastError).HasMaxLength(2000);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
-            e.HasIndex(x => new { x.CrawlId, x.UrlHash }).IsUnique();
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.HasIndex(x => new { x.Kind, x.CrawlId, x.UrlHash }).IsUnique();
             e.HasIndex(x => x.Status);
         });
 

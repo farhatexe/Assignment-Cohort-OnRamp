@@ -70,13 +70,15 @@ by content hash means a re-run of unchanged pages costs nothing.
 
 ## 4. Phase 1 gaps to fix first
 
-| # | Gap | Fix |
-|---|---|---|
-| G1 | The PostgreSQL image has no pgvector | Use the `pgvector/pgvector:pg17` image (same data format) |
-| G2 | The dead-letter table belongs to a crawl (`CrawlId`) | Allow AI jobs (embed, extract) in the same retry queues and dead-letter table |
-| G3 | Nothing happens when a page gets a new version | Publish an "index this document version" job when a version is stored |
-| G4 | Toronto pages have no selector fields | Add selectors for prerequisite, corequisite, exclusion, breadth (the spec: reuse selector fields instead of asking the LLM) |
-| G5 | OCW keeps topics and departments only as text | Add selectors for topics, departments and level |
+| # | Gap | Fix | Status |
+|---|---|---|---|
+| G1 | The PostgreSQL image has no pgvector | Our image `docker/postgres`: `postgres:17-alpine` + pgvector 0.8.7. Not `pgvector/pgvector` (Debian): it sorts text differently, so the existing volume's indexes would need rebuilding | Done (M1) |
+| G2 | The dead-letter table belongs to a crawl (`CrawlId`) | An index queue with the same retries and poison queue; `DeadLetters.Kind` (`Crawl` or `Index`) and the job kept as JSON for retry | Done (M1) |
+| G3 | Nothing happens when a page gets a new version | Publish an `IndexJob` when a version is stored (`Indexing__Enabled`, on from M4) | Done (M1) |
+| G4 | Toronto pages have no selector fields | Read the sections (prerequisite, corequisite, exclusion, breadth) from the stored blocks: each is a label block followed by its text. New CSS selectors would only apply after re-crawling the real sites | Moved to M9 |
+| G5 | OCW keeps topics and departments only as text | Same: read the `Departments` and `Topics` headings and their lists from the stored blocks | Moved to M9 |
+
+Details of G1–G3: [index-jobs.md](index-jobs.md).
 
 Content is already stored as ordered blocks (headings, lists, tables), so the spec's "flat
 string" gap does not apply.
@@ -88,13 +90,13 @@ string" gap does not apply.
 | # | Requirement | Status |
 |---|---|---|
 | 1 | Track declared in the README | Done |
-| 2 | All embedding and LLM work runs as queued jobs on the workers, never inside an API request | To do |
-| 3 | Reuse Phase 1 retries, backoff and dead-letter queue for model jobs | To do |
+| 2 | All embedding and LLM work runs as queued jobs on the workers, never inside an API request | Doing (index queue ready in M1; used from M4) |
+| 3 | Reuse Phase 1 retries, backoff and dead-letter queue for model jobs | Done (M1) |
 | 4 | Model calls behind one interface (embedding, LLM, re-ranker), model chosen by configuration | To do |
 | 5 | Model choice justified, one alternative each | Doing (D1; the 50-chunk test gives the evidence) |
 | 6 | Cache by content hash: unchanged content is never embedded or extracted twice | To do |
 | 7 | Total indexing cost reported | To do |
-| 8 | Phase 1 gaps fixed and noted in the report (section 4) | To do |
+| 8 | Phase 1 gaps fixed and noted in the report (section 4) | Doing (G1–G3 fixed in M1; report in M16) |
 
 ### Part A — RAG core (25)
 
@@ -181,7 +183,7 @@ metrics. Fake model providers in tests: the test suite never calls a paid API.
 | # | Module | Covers |
 |---|---|---|
 | M0 | Declare the track, record decisions D1–D5 | 1, 5 |
-| M1 | Phase 1 gaps: pgvector image, AI jobs in the queues and dead-letter table, index job on new versions, new selectors | G1–G5, 2, 3, 8 |
+| M1 | Phase 1 gaps: pgvector image, AI jobs in the queues and dead-letter table, index job on new versions | G1–G3, 2, 3, 8 |
 | M2 | Model interfaces + providers (Claude, Ollama, fake for tests), usage and cost log | 4, 7 |
 | M3 | Chunking (two settings) | A1, A2 |
 | M4 | Embedding jobs, pgvector, content-hash cache, re-indexing | 6, A4–A6 |
@@ -189,7 +191,7 @@ metrics. Fake model providers in tests: the test suite never calls a paid API.
 | M6 | Cited answers (`/ask`, mode `rag`), refusals, citation check | A8–A11, U2 |
 | M7 | Evaluation questions + runner (measures the RAG baseline) | B1–B7, A3 |
 | M8 | Ontology document | C1 |
-| M9 | Extraction jobs with validation and provenance; the 50-chunk Haiku vs Opus test | C2–C5, 5 |
+| M9 | Extraction jobs with validation and provenance; section fields read from stored blocks; the 50-chunk Haiku vs Opus test | C2–C5, G4, G5, 5 |
 | M10 | Entity resolution + merge check | C6, C7 |
 | M11 | Graph tables, traversal, updates | C8–C10 |
 | M12 | Graph retrieval (`/ask`, mode `graph`), neighbors endpoint | C11, C12, U3 |

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using RabbitMQ.Client;
 using Scraper.Core.Crawling;
+using Scraper.Core.Indexing;
 using Scraper.Infrastructure.Queue;
 using Scraper.IntegrationTests.Fixtures;
 
@@ -124,6 +125,40 @@ public sealed class QueueTests(RabbitMqFixture rabbit)
 
         Assert.True(stats.Retrying >= 1);
     }
+
+    [Fact]
+    public async Task Index_job_travels_on_its_own_queue()
+    {
+        await using var connection = new RabbitMqConnection(rabbit.ConnectionString, "test-index");
+        await using var crawlQueue = new JobQueue(connection);
+        await using var indexQueue = new IndexQueue(connection);
+        var job = new IndexJob(Guid.NewGuid(), 3, Guid.NewGuid(), "books", "https://books.example/" + Guid.NewGuid().ToString("N"));
+        var received = new TaskCompletionSource<IndexJob>();
+
+        await using var channel = await indexQueue.ConsumeAsync(IndexQueue.JobsQueue, 1, (j, _, _) =>
+        {
+            if (j.DocumentId == job.DocumentId)
+            {
+                received.TrySetResult(j);
+            }
+
+            return Task.FromResult(true);
+        }, CancellationToken.None);
+
+        var crawlBefore = (await crawlQueue.GetStatsAsync()).Total;
+        await indexQueue.PublishAsync(job);
+
+        Assert.Equal(job, await received.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+        await indexQueue.PublishAsync(job, TimeSpan.FromMinutes(5)); // waits in index.retry.10m, not in a crawl band
+        Assert.True((await indexQueue.GetStatsAsync()).Retrying >= 1);
+        Assert.Equal(crawlBefore, (await crawlQueue.GetStatsAsync()).Total);
+    }
+
+    [Theory]
+    [InlineData(5, "index.retry.5s")]
+    [InlineData(90, "index.retry.2m")]
+    public void Index_delays_use_the_index_bands(int seconds, string band) =>
+        Assert.Equal(band, QueueTopology.Index.BandFor(TimeSpan.FromSeconds(seconds)));
 
     [Theory]
     [InlineData(1, "crawl.retry.5s")]

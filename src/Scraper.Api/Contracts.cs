@@ -52,9 +52,10 @@ public sealed record RawPage(
     int DurationMs, string? ETag, string? LastModified, IReadOnlyDictionary<string, string> Headers, string? RawHtml,
     string? ContentHash, bool IsRemoved, Guid CrawlId);
 
+/// <summary>A failed job. Kind is the queue it came from: Crawl (fetch a URL) or Index (Phase 2 indexing).</summary>
 public sealed record DeadLetterInfo(
     long Id, Guid CrawlId, string Site, string Url, int Attempts, string LastError, string Status,
-    DateTimeOffset FirstFailedAt, DateTimeOffset LastFailedAt, DateTimeOffset? RetriedAt);
+    DateTimeOffset FirstFailedAt, DateTimeOffset LastFailedAt, DateTimeOffset? RetriedAt, string Kind);
 
 public sealed record SiteInfo(string Key, string Name, string FetchMode, IReadOnlyList<string> StartUrls, int MaxPages, int MaxDepth, double RequestsPerSecond);
 

@@ -244,6 +244,9 @@ public sealed class ApiTests(ApiFixture api)
         var entry = Assert.Single(dlq!.Items, d => d.Url == url);
         Assert.Equal(4, entry.Attempts);
         Assert.Equal("HTTP 500", entry.LastError);
+        Assert.Equal("Crawl", entry.Kind);
+        var indexOnly = await admin.GetFromJsonAsync<Paged<DeadLetterInfo>>("/dlq?kind=Index&pageSize=100", Json);
+        Assert.DoesNotContain(indexOnly!.Items, d => d.Url == url);
 
         Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync($"/dlq/{entry.Id}/retry", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync("/dlq/999999999/retry", null)).StatusCode);

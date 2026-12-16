@@ -1,10 +1,14 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Scraper.Core.Crawling;
 using Scraper.Core.Urls;
+using Scraper.Data;
 using Scraper.Data.Entities;
+using Scraper.Infrastructure;
 using Scraper.Infrastructure.Crawling;
+using Scraper.Infrastructure.Queue;
 using Scraper.IntegrationTests.Fixtures;
 
 namespace Scraper.IntegrationTests.Worker;
@@ -260,6 +264,65 @@ public sealed class CrawlJobProcessorTests(PostgresFixture db, RedisFixture redi
         Assert.Equal(published, h.Published.Jobs.Count); // nothing queued again
         Assert.Equal(CrawlTaskStatus.Succeeded, await TaskStatusAsync(h, crawl.Id, h.Url("/a")));
         Assert.Equal("Page A", await h.QueryAsync(c => c.Documents.Where(d => d.Url == h.Url("/a")).Select(d => d.Title).SingleAsync()));
+    }
+
+    // ---------- Phase 2: index jobs ----------
+
+    [Fact]
+    public async Task New_version_publishes_an_index_job_and_unchanged_content_does_not()
+    {
+        await using var h = new ProcessorHarness(db, redis, indexing: true);
+        h.Web.Html("/", "<h1>Home</h1><p>Version one.</p>");
+
+        var first = await h.StartCrawlAsync();
+        await h.ProcessAsync(h.Published.Jobs.Last().Job);
+        await h.StartCrawlAsync(); // same content: no new version
+        await h.ProcessAsync(h.Published.Jobs.Last().Job);
+        h.Web.Html("/", "<h1>Home</h1><p>Version two.</p>");
+        var third = await h.StartCrawlAsync();
+        await h.ProcessAsync(h.Published.Jobs.Last().Job);
+
+        var documentId = await h.QueryAsync(c => c.Documents.Where(d => d.Url == h.Url("/")).Select(d => d.Id).SingleAsync());
+        Assert.Equal(
+            [new(documentId, 1, first.Id, "test", h.Url("/")), new(documentId, 2, third.Id, "test", h.Url("/"))],
+            h.PublishedIndex.Jobs.ToList());
+    }
+
+    [Fact]
+    public async Task No_index_job_is_published_while_indexing_is_off()
+    {
+        await using var h = new ProcessorHarness(db, redis);
+        h.Web.Html("/", "<h1>Home</h1><p>Welcome</p>");
+        await h.StartCrawlAsync();
+
+        Assert.Equal(JobOutcome.Done, await h.ProcessAsync(h.Published.Jobs.Single().Job));
+        Assert.Empty(h.PublishedIndex.Jobs);
+    }
+
+    [Fact]
+    public async Task Failed_index_job_is_dead_lettered_and_retried_on_the_index_queue_only()
+    {
+        await using var h = new ProcessorHarness(db, redis, indexing: true);
+        h.Web.Html("/", "<h1>Home</h1><p>Welcome</p>");
+        var crawl = await h.StartCrawlAsync();
+        await h.ProcessAsync(h.Published.Jobs.Single().Job);
+        var job = Assert.Single(h.PublishedIndex.Jobs) with { Attempt = 4, LastError = "Model timeout" };
+        var crawlJobs = h.Published.Jobs.Count;
+
+        var deadId = await h.WithScopeAsync(async sp =>
+        {
+            await sp.GetRequiredService<CrawlStore>().AddIndexDeadLetterAsync(
+                job.CrawlId, job.SiteKey, job.Url, UrlNormalizer.Hash(job.Url), job.Attempt, job.LastError!, JobJson.Serialize(job), default);
+            var dead = await sp.GetRequiredService<ScraperDbContext>().DeadLetters.SingleAsync(d => d.CrawlId == crawl.Id);
+            Assert.Equal(JobKind.Index, dead.Kind);
+            Assert.True(await sp.GetRequiredService<CrawlCoordinator>().RetryDeadLetterAsync(dead.Id, default));
+            return dead.Id;
+        });
+
+        Assert.Equal(job with { Attempt = 1, LastError = null }, h.PublishedIndex.Jobs.Last()); // sent again, fresh counter
+        Assert.Equal(crawlJobs, h.Published.Jobs.Count); // the page is not crawled again
+        Assert.Equal(CrawlTaskStatus.Succeeded, await TaskStatusAsync(h, crawl.Id, h.Url("/"))); // crawl task untouched
+        Assert.Equal(DeadLetterStatus.Retried, await h.QueryAsync(c => c.DeadLetters.Where(d => d.Id == deadId).Select(d => d.Status).SingleAsync()));
     }
 
     private static Task<CrawlTaskStatus> TaskStatusAsync(ProcessorHarness h, Guid crawlId, string url)

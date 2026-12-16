@@ -216,7 +216,7 @@ To use the API: `POST /auth/token` with `{"userName":"admin","password":"..."}` 
 | `GET /export?site=` | viewer | All documents of a site as JSON Lines, with older versions ([format](samples/README.md)) |
 | `GET /search?q=&site=` | viewer | Full-text search with ranked, highlighted snippets |
 | `GET /stats` | viewer | Queue, workers, counters, recent crawls |
-| `GET /dlq` | admin | Failed jobs with URL, last error and attempt count |
+| `GET /dlq` | admin | Failed jobs with URL, last error and attempt count (`kind=Crawl` or `Index` to filter) |
 | `POST /dlq/{id}/retry` | admin | Send a failed job back to the queue |
 
 ## 7. Tests

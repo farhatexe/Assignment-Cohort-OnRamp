@@ -24,7 +24,8 @@ services:
       - ./docker/secrets/init.sh:/init.sh:ro
 
   postgres:
-    image: postgres:17-alpine
+    build: docker/postgres # PostgreSQL 17 (Alpine) + pgvector
+    image: scraper-postgres
     entrypoint: ["/bin/sh", "-c", ". /secrets/env && exec docker-entrypoint.sh postgres"]
     environment:
       POSTGRES_USER: scraper

@@ -219,6 +219,10 @@ public class DeadLetter
 {
     public long Id { get; set; }
 
+    /// <summary>Which queue the job came from: a crawl job (fetch a URL) or an index job (Phase 2).</summary>
+    public JobKind Kind { get; set; } = JobKind.Crawl;
+
+    /// <summary>The crawl the job belongs to (for an index job: the crawl that stored the version).</summary>
     public Guid CrawlId { get; set; }
 
     public required string SiteKey { get; set; }
@@ -240,6 +244,15 @@ public class DeadLetter
     public DateTimeOffset LastFailedAt { get; set; }
 
     public DateTimeOffset? RetriedAt { get; set; }
+
+    /// <summary>The failed job as JSON, for kinds that need more than the URL to be retried (index jobs).</summary>
+    public string? Payload { get; set; }
+}
+
+public enum JobKind
+{
+    Crawl,
+    Index,
 }
 
 public class AppUser

@@ -3,11 +3,13 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Scraper.Core.Content;
 using Scraper.Core.Crawling;
+using Scraper.Core.Indexing;
 using Scraper.Core.Sites;
 using Scraper.Core.Urls;
 using Scraper.Data;
 using Scraper.Data.Entities;
 using Scraper.Infrastructure.Fetching;
+using Scraper.Infrastructure.Indexing;
 using Scraper.Infrastructure.Queue;
 using Scraper.Infrastructure.Redis;
 using Scraper.Infrastructure.Sites;
@@ -32,7 +34,7 @@ public enum JobOutcome
 /// <summary>
 /// The life of one URL inside a worker:
 ///   duplicate? -> robots.txt -> shared rate limit -> fetch (HTTP or browser)
-///   -> 2xx: clean, validate, store version, queue new links
+///   -> 2xx: clean, validate, store version, queue new links (and an index job, Phase 2)
 ///   -> 304: unchanged, queue links of the stored version
 ///   -> 404/410: mark removed      -> 3xx: queue the redirect target
 ///   -> 429/5xx/timeout: retry with backoff + jitter (Retry-After wins), then dead-letter
@@ -43,14 +45,17 @@ public sealed class CrawlJobProcessor(
     CrawlStore store,
     CrawlCoordinator coordinator,
     IJobPublisher publisher,
+    IIndexPublisher indexPublisher,
     SiteCatalog sites,
     RobotsCache robots,
     DomainRateLimiter rateLimiter,
     IEnumerable<IPageFetcher> fetchers,
     IOptions<CrawlerOptions> options,
+    IOptions<IndexingOptions> indexing,
     ILogger<CrawlJobProcessor> logger)
 {
     private readonly CrawlerOptions _options = options.Value;
+    private readonly bool _indexing = indexing.Value.Enabled;
     private readonly RetryPolicy _retry = new(
         options.Value.MaxAttempts,
         TimeSpan.FromSeconds(options.Value.BaseDelaySeconds),
@@ -225,6 +230,14 @@ public sealed class CrawlJobProcessor(
         }
 
         logger.LogInformation("{Url} -> {Change} (v{Version})", job.Url, result.Change, result.Version);
+
+        if (_indexing && result.DocumentId is { } documentId)
+        {
+            // A new version: hand it to the Phase 2 indexer through its own queue. If this worker dies
+            // right here, the redelivered job is skipped as already done and this publish is lost;
+            // a full re-index (which indexes every version that has no index yet) covers that case.
+            await indexPublisher.PublishAsync(new IndexJob(documentId, result.Version, job.CrawlId, site.Key, job.Url), ct: ct);
+        }
 
         if (job.Depth >= crawl.MaxDepth)
         {

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Scraper.Data;
 using Scraper.Infrastructure.Crawling;
 using Scraper.Infrastructure.Fetching;
+using Scraper.Infrastructure.Indexing;
 using Scraper.Infrastructure.Queue;
 using Scraper.Infrastructure.Redis;
 using Scraper.Infrastructure.Sites;
@@ -16,13 +17,19 @@ namespace Scraper.Infrastructure;
 /// Registers everything shared by the API and the workers. All settings come from configuration,
 /// i.e. environment variables in Docker:
 ///   ConnectionStrings__Scraper, ConnectionStrings__Redis, ConnectionStrings__RabbitMq,
-///   Database__Provider, Crawler__*.
+///   Database__Provider, Crawler__*, Indexing__*.
 /// </summary>
 public static class InfrastructureSetup
 {
     public static IServiceCollection AddScraperInfrastructure(this IServiceCollection services, IConfiguration config, string clientName)
     {
         services.Configure<CrawlerOptions>(config.GetSection(CrawlerOptions.Section));
+        services.Configure<IndexingOptions>(config.GetSection(IndexingOptions.Section));
+        if (DatabaseSetup.GetProvider(config) != DatabaseProvider.PostgreSql)
+        {
+            services.PostConfigure<IndexingOptions>(o => o.Enabled = false); // Phase 2 is PostgreSQL only
+        }
+
         services.AddScraperDatabase(config);
 
         var redis = config.GetConnectionString("Redis") ?? "localhost:6379";
@@ -38,6 +45,8 @@ public static class InfrastructureSetup
         services.AddSingleton(_ => new RabbitMqConnection(rabbit, clientName));
         services.AddSingleton<JobQueue>();
         services.AddSingleton<IJobPublisher>(sp => sp.GetRequiredService<JobQueue>());
+        services.AddSingleton<IndexQueue>();
+        services.AddSingleton<IIndexPublisher>(sp => sp.GetRequiredService<IndexQueue>());
 
         services.AddSingleton<DomainRateLimiter>();
         services.AddSingleton<SeenSet>();

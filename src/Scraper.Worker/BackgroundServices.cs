@@ -1,3 +1,5 @@
+using Scraper.Core.Crawling;
+using Scraper.Core.Indexing;
 using Scraper.Core.Urls;
 using Scraper.Data;
 using Scraper.Infrastructure.Queue;
@@ -41,39 +43,20 @@ public sealed class HeartbeatService(WorkerRegistry registry, WorkerState state,
 }
 
 /// <summary>
-/// Jobs that hit the quorum queue's delivery limit (a worker crashed on them again and again)
-/// land in crawl.poison. Record them in the dead-letter table so admins can see and retry them.
+/// Jobs that hit a quorum queue's delivery limit (a worker crashed on them again and again)
+/// land in crawl.poison or index.poison. Record them in the dead-letter table so admins can see and retry them.
 /// </summary>
-public sealed class PoisonQueueWorker(JobQueue queue, IServiceScopeFactory scopes, ILogger<PoisonQueueWorker> logger) : BackgroundService
+public sealed class PoisonQueueWorker(JobQueue crawlQueue, IndexQueue indexQueue, IServiceScopeFactory scopes, ILogger<PoisonQueueWorker> logger)
+    : BackgroundService
 {
+    private const string DeliveryLimitError = "Delivery limit exceeded: the job crashed a worker repeatedly";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        ConsumerHandle? consumer = null;
-        while (consumer is null && !stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                consumer = await queue.ConsumeAsync(JobQueue.PoisonQueue, 1, async (job, _, ct) =>
-                {
-                    await using var scope = scopes.CreateAsyncScope();
-                    var store = scope.ServiceProvider.GetRequiredService<CrawlStore>();
-                    // Two ways to get here: a worker gave up after unexpected errors (LastError says why),
-                    // or the broker's delivery limit was hit because workers kept crashing on this job.
-                    var (attempts, error) = job.LastError?.StartsWith("Unexpected", StringComparison.Ordinal) == true
-                        ? (job.Attempt, job.LastError)
-                        : (JobQueue.DeliveryLimit, "Delivery limit exceeded: the job crashed a worker repeatedly");
-                    await store.AddDeadLetterAsync(job.CrawlId, job.SiteKey, job.Url, UrlNormalizer.Hash(job.Url), job.Depth,
-                        attempts, error, ct);
-                    await store.TryCompleteCrawlAsync(job.CrawlId, ct);
-                    logger.LogError("Poison job {Url} recorded in the dead-letter queue", job.Url);
-                    return true;
-                }, stoppingToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken).ContinueWith(_ => { }, TaskScheduler.Default);
-            }
-        }
+        await using var crawl = await ConsumeAsync(
+            ct => crawlQueue.ConsumeAsync(JobQueue.PoisonQueue, 1, (job, _, c) => RecordCrawlJobAsync(job, c), ct), stoppingToken);
+        await using var index = await ConsumeAsync(
+            ct => indexQueue.ConsumeAsync(IndexQueue.PoisonQueue, 1, (job, _, c) => RecordIndexJobAsync(job, c), ct), stoppingToken);
 
         try
         {
@@ -83,10 +66,51 @@ public sealed class PoisonQueueWorker(JobQueue queue, IServiceScopeFactory scope
         {
             // shutting down
         }
+    }
 
-        if (consumer is not null)
+    private async Task<bool> RecordCrawlJobAsync(CrawlJob job, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<CrawlStore>();
+        // Two ways to get here: a worker gave up after unexpected errors (LastError says why),
+        // or the broker's delivery limit was hit because workers kept crashing on this job.
+        var (attempts, error) = job.LastError?.StartsWith("Unexpected", StringComparison.Ordinal) == true
+            ? (job.Attempt, job.LastError)
+            : (JobQueue.DeliveryLimit, DeliveryLimitError);
+        await store.AddDeadLetterAsync(job.CrawlId, job.SiteKey, job.Url, UrlNormalizer.Hash(job.Url), job.Depth, attempts, error, ct);
+        await store.TryCompleteCrawlAsync(job.CrawlId, ct);
+        logger.LogError("Poison job {Url} recorded in the dead-letter queue", job.Url);
+        return true;
+    }
+
+    private async Task<bool> RecordIndexJobAsync(IndexJob job, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<CrawlStore>();
+        var (attempts, error) = job.LastError is not null
+            ? (job.Attempt, job.LastError)
+            : (QueueTopology.DeliveryLimit, DeliveryLimitError);
+        await store.AddIndexDeadLetterAsync(job.CrawlId, job.SiteKey, job.Url, UrlNormalizer.Hash(job.Url), attempts, error,
+            JobJson.Serialize(job), ct);
+        logger.LogError("Poison index job {Url} v{Version} recorded in the dead-letter queue", job.Url, job.Version);
+        return true;
+    }
+
+    /// <summary>Starts a consumer, retrying every 3 seconds while RabbitMQ is not reachable yet.</summary>
+    private static async Task<ConsumerHandle?> ConsumeAsync(Func<CancellationToken, Task<ConsumerHandle>> start, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
         {
-            await consumer.DisposeAsync();
+            try
+            {
+                return await start(ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3), ct).ContinueWith(_ => { }, TaskScheduler.Default);
+            }
         }
+
+        return null;
     }
 }

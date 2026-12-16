@@ -168,6 +168,11 @@ namespace Scraper.Migrations.SqlServer.Migrations
                     b.Property<DateTimeOffset>("FirstFailedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("LastError")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -175,6 +180,9 @@ namespace Scraper.Migrations.SqlServer.Migrations
 
                     b.Property<DateTimeOffset>("LastFailedAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Payload")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTimeOffset?>("RetriedAt")
                         .HasColumnType("datetimeoffset");
@@ -203,7 +211,7 @@ namespace Scraper.Migrations.SqlServer.Migrations
 
                     b.HasIndex("Status");
 
-                    b.HasIndex("CrawlId", "UrlHash")
+                    b.HasIndex("Kind", "CrawlId", "UrlHash")
                         .IsUnique();
 
                     b.ToTable("DeadLetters");
