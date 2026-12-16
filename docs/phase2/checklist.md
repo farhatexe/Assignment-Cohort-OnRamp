@@ -1,0 +1,199 @@
+# Phase 2 plan and checklist
+
+Source: *Distributed Web Scraper — Phase 2: RAG and GraphRAG* (the spec).
+Status legend: **To do** · **Doing** · **Done** · **Blocked** (waits on a decision).
+
+## 1. Track: GraphRAG (Track 1)
+
+We take **Track 1 — GraphRAG** (up to 100 points). Track 2 (structured tables, no graph) is
+capped at 85.
+
+**GraphRAG does not replace vector RAG; it is built on top of it.** The spec requires both:
+
+| Spec part | Who | What it needs | Points |
+|---|---|---|---|
+| A. RAG core | everyone | chunks, **embeddings, vector + keyword (hybrid) search**, cited answers | 25 |
+| B. Evaluation | everyone | 30 questions, metrics per category | 15 |
+| C. Track 1 | GraphRAG | ontology, extraction, graph, traversal, **comparison: hybrid RAG vs GraphRAG** | 30 |
+| API and UI | everyone | `/search/hybrid`, `/ask` with `mode` = `rag` or `graph`, graph view | 10 |
+| Report and video | everyone | | 15 |
+| Engineering | everyone | model work as queued jobs, caching, cost | 5 |
+| Bonus | | re-ranking (4), Phase 1 links as graph edges (4) | 8 |
+
+GraphRAG also uses vectors itself: to match a question to graph nodes, and to fetch the chunks
+behind each fact. So the plan is: **vector RAG first (the baseline), GraphRAG second (the main
+mode), then measure both.** See [vector-vs-graph-rag.md](vector-vs-graph-rag.md).
+
+Declared in the README on 2026-12-16 (the spec asked for it by the end of week 1).
+
+## 2. What our data supports
+
+Measured on the Phase 1 export (`samples/`, 819 documents):
+
+| Site | What the pages hold | Useful for |
+|---|---|---|
+| A: Colorado State | 144 subject pages listing **about 6,000 courses**: code, title, credits, description, prerequisites with *and / or* groups and minimum grades | Prerequisite chains: 4,058 links on the same page, **2,054 to another subject's page** |
+| B: MIT OCW | 118 course pages: number, term, level, departments, **topics**. No prerequisites. Instructor names were removed in Phase 1 (privacy) | Topics and departments; questions across universities |
+| C: Toronto | 443 course pages (57 subjects): **prerequisites, corequisites, exclusions**, breadth requirements | Chains across pages: **1,055 two-hop chains** whose pages were all crawled and whose second level is not named on the first page (for example CSC311H1 → CSC207H1 → CSC148H1) |
+
+Consequences:
+
+- **No Instructor node type.** Our sites do not name instructors (or we removed them). The
+  ontology uses Course, Subject/Department, Institution, Topic, Level and Requirement-style
+  edges instead. Multi-hop questions follow prerequisite and exclusion chains.
+- **Prerequisites are logic, not lists.** "(CS 220) and (CS 152 or CS 165)" needs an edge
+  property for the *or* group, and one for minimum grade and "may be taken concurrently".
+- **One CSU page holds dozens of courses**, so chunking must split per course.
+
+## 3. Decisions
+
+| # | Decision | Choice | Why | Status |
+|---|---|---|---|---|
+| D1 | LLM for extraction and answers | **Claude Haiku 5.5** for the bulk extraction, **Claude Opus 5.5** for answers and the judge. Before the full run, both extract the same 50 chunks (mostly CSU prerequisite logic); if Haiku is clearly worse, extraction switches to Opus (one setting) | Extraction is narrow, schema-checked work and runs on every chunk; answers need the stronger model. Alternative: a local model (Ollama), free but slow on a laptop CPU | Decided |
+| D2 | Embedding model | A small local model in an **Ollama** container (for example `nomic-embed-text`, about 0.3 GB) | Free and local, enough for about 7,000 chunks. Alternative: a hosted embedding API | Proposed |
+| D3 | Vector store | **pgvector** in the existing PostgreSQL | Chunks, keyword index, graph and vectors in one database: one transaction, SQL joins. Alternative: Qdrant (one more service to keep in sync) | Proposed |
+| D4 | SQL Server | Phase 2 features **PostgreSQL only**; Phase 1 keeps running on both | The spec requires PostgreSQL, pgvector and `WITH RECURSIVE`. SQL Server 2022 has no vector type | Open: needs your OK |
+| D5 | Toronto coverage | Keep the 443 pages | 1,055 complete two-hop chains are enough. A bigger crawl costs time at 1 request/second | Proposed |
+
+**Estimated indexing cost** (to be measured and reported; these are estimates):
+
+| | Opus 5.5 everywhere | Haiku 5.5 for extraction, Opus 5.5 for answers |
+|---|---|---|
+| Extraction, about 7,000 chunks | about $35–70 (half with the Batch API) | about $1–3 |
+| Embeddings (local) | $0 | $0 |
+| Evaluation runs (about 150 answers and judgments) | about $10 | about $10 |
+| **Total** | **about $45–80** | **about $11–15** |
+
+Basis: 4.6 million characters of text (about 1.2 million tokens); Opus 5.5 at $4 / $20 per
+million input / output tokens, Haiku 5.5 at $0.10 / $0.50; the ontology prompt cached. Caching
+by content hash means a re-run of unchanged pages costs nothing.
+
+## 4. Phase 1 gaps to fix first
+
+| # | Gap | Fix |
+|---|---|---|
+| G1 | The PostgreSQL image has no pgvector | Use the `pgvector/pgvector:pg17` image (same data format) |
+| G2 | The dead-letter table belongs to a crawl (`CrawlId`) | Allow AI jobs (embed, extract) in the same retry queues and dead-letter table |
+| G3 | Nothing happens when a page gets a new version | Publish an "index this document version" job when a version is stored |
+| G4 | Toronto pages have no selector fields | Add selectors for prerequisite, corequisite, exclusion, breadth (the spec: reuse selector fields instead of asking the LLM) |
+| G5 | OCW keeps topics and departments only as text | Add selectors for topics, departments and level |
+
+Content is already stored as ordered blocks (headings, lists, tables), so the spec's "flat
+string" gap does not apply.
+
+## 5. Checklist
+
+### Ground rules
+
+| # | Requirement | Status |
+|---|---|---|
+| 1 | Track declared in the README | Done |
+| 2 | All embedding and LLM work runs as queued jobs on the workers, never inside an API request | To do |
+| 3 | Reuse Phase 1 retries, backoff and dead-letter queue for model jobs | To do |
+| 4 | Model calls behind one interface (embedding, LLM, re-ranker), model chosen by configuration | To do |
+| 5 | Model choice justified, one alternative each | Doing (D1; the 50-chunk test gives the evidence) |
+| 6 | Cache by content hash: unchanged content is never embedded or extracted twice | To do |
+| 7 | Total indexing cost reported | To do |
+| 8 | Phase 1 gaps fixed and noted in the report (section 4) | To do |
+
+### Part A — RAG core (25)
+
+| # | Requirement | Status |
+|---|---|---|
+| A1 | Structure-aware chunking (headings, blocks; one CSU course per chunk); never split a table row | To do |
+| A2 | Each chunk stores document ID, version, source URL, site, heading path, order, content hash | To do |
+| A3 | Two chunking settings compared on the Part B questions | To do |
+| A4 | Embeddings stored in pgvector; choice justified against one alternative | To do |
+| A5 | New page version: only that page is re-chunked and re-embedded; old chunks stop being retrieved | To do |
+| A6 | A failed re-index does not leave the page half indexed | To do |
+| A7 | Hybrid retrieval: Phase 1 full-text search + vector search, reciprocal rank fusion, site filter | To do |
+| A8 | Cited answers: the LLM answers only from retrieved chunks; each claim cites a URL and snippet | To do |
+| A9 | Citations to chunks that were not retrieved are removed | To do |
+| A10 | "The sources do not say" when the answer is not there (refusal) | To do |
+| A11 | Multi-source answers cite both sites | To do |
+| A+ | Bonus: re-ranking step and its effect on the metrics (4) | To do |
+
+### Part B — Evaluation (15)
+
+| # | Requirement | Status |
+|---|---|---|
+| B1 | `eval/questions.json`: 30 questions with expected answer and source URLs, each checked against the pages | To do |
+| B2 | Categories: 10 single fact, 6 multi-source, 8 multi-hop, 2 listing, 4 unanswerable | To do |
+| B3 | Runner script calls the API for every question | To do |
+| B4 | Recall@5 per category | To do |
+| B5 | Answer correctness per category (LLM judge; 10 answers hand-checked, agreement reported) | To do |
+| B6 | Refusal rate on unanswerable questions | To do |
+| B7 | Raw results saved so the numbers can be reproduced | To do |
+
+### Part C — Track 1: GraphRAG (30)
+
+| # | Requirement | Status |
+|---|---|---|
+| C1 | `graph/ontology.md` before coding: 4–8 node types, 5–10 edge types with allowed source/target, identity rules | To do |
+| C2 | The LLM may only use the ontology's types; no free-form relations | To do |
+| C3 | Extraction per chunk as queued jobs; JSON validated; invalid output rejected and logged | To do |
+| C4 | Selector fields reused instead of asking the LLM | To do |
+| C5 | Provenance for every node and edge: chunk, document version, source URL, supporting text | To do |
+| C6 | Entity resolution: normalized names, identity rules, aliases kept | To do |
+| C7 | 20 merges hand-checked; number correct reported | To do |
+| C8 | Plain PostgreSQL tables: nodes, edges, aliases, evidence | To do |
+| C9 | Traversal with `WITH RECURSIVE` | To do |
+| C10 | Updates: new version removes old evidence, re-extracts, deletes edges no page supports | To do |
+| C11 | Graph retrieval: find the question's entities, traverse at least 2 hops, give the LLM facts + their chunks | To do |
+| C12 | Answers cite source URLs; the API returns the subgraph it used | To do |
+| C13 | Part B run in both modes (hybrid RAG, GraphRAG), compared per category; explain if GraphRAG does not win multi-hop | To do |
+| C+ | Bonus: Phase 1 link table as extra edges, effect on retrieval (4) | To do |
+
+### API and UI (10)
+
+| # | Requirement | Status |
+|---|---|---|
+| U1 | `GET /search/hybrid?q=` with scores | To do |
+| U2 | `POST /ask` with `mode` = `rag` or `graph`: answer with citations (URL and snippet) | To do |
+| U3 | `GET /graph/nodes/{id}/neighbors?depth=` | To do |
+| U4 | Same authentication as Phase 1; all endpoints in Swagger | To do |
+| U5 | Ask page: question box, answer with numbered citations that open the source page; RAG / GraphRAG toggle | To do |
+| U6 | Graph view: search a node, see its neighborhood (Cytoscape.js); clicking an edge shows its source URLs | To do |
+
+### Report, video, deliverables (15)
+
+| # | Requirement | Status |
+|---|---|---|
+| R1 | Updated architecture diagram; one sequence diagram from URL to cited answer | To do |
+| R2 | Chunking choice and the comparison of two settings | To do |
+| R3 | Models, one alternative each, total cost | To do |
+| R4 | Ontology and merge-check results | To do |
+| R5 | Evaluation results per category; RAG vs GraphRAG; three failures examined | To do |
+| R6 | Prompt templates in the repository | To do |
+| R7 | Database dump | To do |
+| R8 | Video (≤ 10 min): single-fact, multi-source and multi-hop questions with citations, a refusal, a changed page updating the answer, the graph view, the evaluation results | To do (you record it) |
+
+### Tests (from the agent prompt)
+
+Chunking and table rows · chunk metadata · embedding interface and vector size · content-hash
+cache · re-indexing and stale chunks · hybrid search and site filter · citation validation ·
+refusals · multi-source answers · extraction JSON validation · ontology constraints · entity
+resolution · evidence after updates · two-hop traversal · API authentication · evaluation
+metrics. Fake model providers in tests: the test suite never calls a paid API.
+
+## 6. Modules (one commit each, a pause after each)
+
+| # | Module | Covers |
+|---|---|---|
+| M0 | Declare the track, record decisions D1–D5 | 1, 5 |
+| M1 | Phase 1 gaps: pgvector image, AI jobs in the queues and dead-letter table, index job on new versions, new selectors | G1–G5, 2, 3, 8 |
+| M2 | Model interfaces + providers (Claude, Ollama, fake for tests), usage and cost log | 4, 7 |
+| M3 | Chunking (two settings) | A1, A2 |
+| M4 | Embedding jobs, pgvector, content-hash cache, re-indexing | 6, A4–A6 |
+| M5 | Hybrid search endpoint | A7, U1 |
+| M6 | Cited answers (`/ask`, mode `rag`), refusals, citation check | A8–A11, U2 |
+| M7 | Evaluation questions + runner (measures the RAG baseline) | B1–B7, A3 |
+| M8 | Ontology document | C1 |
+| M9 | Extraction jobs with validation and provenance; the 50-chunk Haiku vs Opus test | C2–C5, 5 |
+| M10 | Entity resolution + merge check | C6, C7 |
+| M11 | Graph tables, traversal, updates | C8–C10 |
+| M12 | Graph retrieval (`/ask`, mode `graph`), neighbors endpoint | C11, C12, U3 |
+| M13 | Ask page and graph view | U4–U6 |
+| M14 | Evaluation in both modes, comparison, failure analysis | C13, R5 |
+| M15 | Bonuses: re-ranking, link edges | A+, C+ |
+| M16 | Report, diagrams, prompts, database dump, demo script | R1–R7 |
