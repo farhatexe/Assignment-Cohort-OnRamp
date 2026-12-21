@@ -76,5 +76,5 @@ they store versions. To index what was crawled before, or to catch up after a fa
 |---|---|
 | `Indexing__Enabled` (`INDEXING_ENABLED` in `.env`) | `true` in Docker Compose, `false` in the code |
 | `Indexing__Settings` | `small`, `large` |
-| `Indexing__Concurrency` | 2 jobs per worker |
+| `Indexing__Concurrency` | 1 job per worker |
 | `Indexing__MaxAttempts`, `__BaseDelaySeconds`, `__MaxDelaySeconds` | 5, 10, 600 |

@@ -10,6 +10,10 @@ namespace Scraper.Infrastructure.Ai;
 /// Runs in our own container: no cost per call, no text leaves the network. Vectors come back
 /// normalized (length 1), so cosine similarity is a dot product. The token count is read from
 /// the x-compute-tokens response header.
+///
+/// Texts are sent sorted by length and the vectors put back in the caller's order. The server
+/// pads every text in a batch to the longest one, so a batch that mixes a 100-token course with
+/// a 750-token chunk wastes most of its work on padding.
 /// </summary>
 public sealed class TeiEmbeddingModel(HttpClient http, EmbeddingOptions options) : IEmbeddingModel
 {
@@ -25,10 +29,12 @@ public sealed class TeiEmbeddingModel(HttpClient http, EmbeddingOptions options)
     {
         var prefix = purpose == EmbeddingPurpose.Query ? options.QueryPrefix : options.DocumentPrefix;
         var url = new Uri(new Uri(options.Url.TrimEnd('/') + "/"), "embed");
-        var vectors = new List<float[]>(texts.Count);
+        var order = Enumerable.Range(0, texts.Count).OrderBy(i => texts[i].Length).ToArray();
+        var vectors = new float[texts.Count][];
+        var done = 0;
         long tokens = 0;
 
-        foreach (var batch in texts.Chunk(Math.Max(1, options.BatchSize)))
+        foreach (var batch in order.Select(i => texts[i]).Chunk(Math.Max(1, options.BatchSize)))
         {
             using var response = await http.PostAsJsonAsync(url, new EmbedRequest([.. batch.Select(t => prefix + t)]), ct);
             response.EnsureSuccessStatusCode();
@@ -48,7 +54,7 @@ public sealed class TeiEmbeddingModel(HttpClient http, EmbeddingOptions options)
                         $"Model {options.Model} returned {vector.Length} values, but Ai__Embedding__Dimensions is {options.Dimensions}");
                 }
 
-                vectors.Add(vector);
+                vectors[order[done++]] = vector;
             }
 
             tokens += response.Headers.TryGetValues("x-compute-tokens", out var values) &&

@@ -55,6 +55,24 @@ public sealed class EmbeddingModelTests
     }
 
     [Fact]
+    public async Task Tei_sends_texts_sorted_by_length_and_returns_vectors_in_the_callers_order()
+    {
+        // The fake server encodes each input's length in its vector, so we can see which vector belongs to which text.
+        var handler = new RecordingHandler((_, body) => "[" + string.Join(",",
+            JsonDocument.Parse(body).RootElement.GetProperty("inputs").EnumerateArray().Select(e => $"[{e.GetString()!.Length},0,0]")) + "]");
+        var options = Options(dimensions: 3, batchSize: 2);
+        options.DocumentPrefix = string.Empty;
+        var model = new TeiEmbeddingModel(new HttpClient(handler), options);
+        string[] texts = ["a long text here", "x", "medium one", "abc"];
+
+        var result = await model.EmbedAsync(texts, EmbeddingPurpose.Document);
+
+        Assert.Equal(texts.Select(t => (float)t.Length), result.Vectors.Select(v => v[0]));
+        var sent = handler.Requests.SelectMany(r => JsonDocument.Parse(r.Body).RootElement.GetProperty("inputs").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["x", "abc", "medium one", "a long text here"], sent);
+    }
+
+    [Fact]
     public async Task Tei_vector_of_the_wrong_size_is_an_error()
     {
         var model = new TeiEmbeddingModel(new HttpClient(new RecordingHandler((_, _) => "[[0.1,0.2]]")), Options(dimensions: 768, batchSize: 8));

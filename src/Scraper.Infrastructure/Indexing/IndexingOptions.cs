@@ -16,8 +16,11 @@ public sealed class IndexingOptions
     /// <summary>Chunking settings indexed for every document (both, for the comparison in the evaluation).</summary>
     public List<string> Settings { get; set; } = ["small", "large"];
 
-    /// <summary>Index jobs one worker runs at the same time. Embedding is CPU-bound: keep it low.</summary>
-    public int Concurrency { get; set; } = 2;
+    /// <summary>
+    /// Index jobs one worker runs at the same time. Embedding is CPU-bound and the embedding
+    /// server is shared: more jobs at once only mix more texts of different lengths in its batches.
+    /// </summary>
+    public int Concurrency { get; set; } = 1;
 
     /// <summary>Attempts before a failing index job goes to the dead-letter queue.</summary>
     public int MaxAttempts { get; set; } = 5;
