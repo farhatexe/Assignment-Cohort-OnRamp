@@ -143,7 +143,7 @@ string" gap does not apply.
 | C10 | Updates: new version removes old evidence, re-extracts, deletes edges no page supports | Done (M11: the graph is rebuilt from current facts; tested) |
 | C11 | Graph retrieval: find the question's entities, traverse at least 2 hops, give the LLM facts + their chunks | Done (M12: [graph-retrieval.md](graph-retrieval.md)) |
 | C12 | Answers cite source URLs; the API returns the subgraph it used | Done (M12: `graph` in the answer) |
-| C13 | Part B run in both modes (hybrid RAG, GraphRAG), compared per category; explain if GraphRAG does not win multi-hop | To do |
+| C13 | Part B run in both modes (hybrid RAG, GraphRAG), compared per category; explain if GraphRAG does not win multi-hop | Doing (M14): retrieval in both modes done and explained ([rag-vs-graphrag.md](rag-vs-graphrag.md)); graded answers wait for the paid runs |
 | C+ | Bonus: Phase 1 link table as extra edges, effect on retrieval (4) | To do |
 
 ### API and UI (10)
@@ -165,7 +165,7 @@ string" gap does not apply.
 | R2 | Chunking choice and the comparison of two settings | To do |
 | R3 | Models, one alternative each, total cost | To do |
 | R4 | Ontology and merge-check results | To do |
-| R5 | Evaluation results per category; RAG vs GraphRAG; three failures examined | To do |
+| R5 | Evaluation results per category; RAG vs GraphRAG; three failures examined | Doing (M14): retrieval results and three failures examined; answer results after the paid runs |
 | R6 | Prompt templates in the repository | To do |
 | R7 | Database dump | To do |
 | R8 | Video (≤ 10 min): single-fact, multi-source and multi-hop questions with citations, a refusal, a changed page updating the answer, the graph view, the evaluation results | To do (you record it) |

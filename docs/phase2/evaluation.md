@@ -45,7 +45,8 @@ python eval/check_questions.py
 
 | Metric | How | Cost |
 |---|---|---|
-| **Recall@5** | An expected URL is among the top 5 chunks from `GET /search/hybrid` (answerable questions) | Free |
+| **Recall@5** | An expected URL is among the top 5 chunks from `GET /search/hybrid` (`GET /search/graph` in graph mode; answerable questions) | Free |
+| **Complete@5** | Every expected URL is among those top 5 chunks: what a multi-source or multi-hop answer needs | Free |
 | **Answer correctness** | An LLM judge (Claude Opus 5.5, decision D1) compares the `/ask` answer with the expected answer: correct, partially correct or incorrect | Paid |
 | **Refusal rate** | Share of the 4 unanswerable questions that `/ask` refuses | Paid (the `/ask` calls) |
 
@@ -122,3 +123,5 @@ Its numbers were discarded.
 | un02 | Unanswerable | How much is the tuition fee for CSC311H1 at the University of Toronto? | Toronto |
 | un03 | Unanswerable | Who teaches CS 320 Algorithms--Theory and Practice at Colorado State? | CSU |
 | un04 | Unanswerable | Which textbook is required for the University of Toronto's STA257H1 Probability and Statistics I? | Toronto |
+
+RAG and GraphRAG compared, with three failures examined: [rag-vs-graphrag.md](rag-vs-graphrag.md).
