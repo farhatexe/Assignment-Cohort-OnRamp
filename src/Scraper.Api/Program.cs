@@ -10,6 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddScraperInfrastructure(builder.Configuration, "api");
 builder.Services.AddScraperAuth(builder.Configuration);
 builder.Services.AddProblemDetails();
+builder.Services.AddAskRateLimit();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 builder.Services.AddEndpointsApiExplorer();
@@ -40,6 +41,7 @@ app.UseSwagger();
 app.UseSwaggerUI(o => o.DocumentTitle = "Scraper API");
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapAuthEndpoints();
@@ -50,6 +52,7 @@ app.MapSystemEndpoints();
 app.MapAiEndpoints();
 app.MapIndexEndpoints();
 app.MapHybridSearchEndpoints();
+app.MapAskEndpoints();
 
 await DatabaseInitializer.InitializeAsync(app.Services);
 await app.RunAsync();

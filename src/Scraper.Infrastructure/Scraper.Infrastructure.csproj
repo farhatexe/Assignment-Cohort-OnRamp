@@ -4,6 +4,10 @@
     <ProjectReference Include="..\Scraper.Data\Scraper.Data.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Prompt templates: plain files in the repository, compiled into the assembly. -->
+    <EmbeddedResource Include="Prompts\*.md" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Anthropic" />
     <PackageReference Include="RabbitMQ.Client" />
     <PackageReference Include="StackExchange.Redis" />

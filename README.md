@@ -216,6 +216,7 @@ To use the API: `POST /auth/token` with `{"userName":"admin","password":"..."}` 
 | `GET /export?site=` | viewer | All documents of a site as JSON Lines, with older versions ([format](samples/README.md)) |
 | `GET /search?q=&site=` | viewer | Full-text search with ranked, highlighted snippets |
 | `GET /search/hybrid?q=&site=&setting=&limit=` | viewer | Phase 2: keyword + vector search over chunks, fused, with scores |
+| `POST /ask` | viewer | Phase 2: answer with numbered citations (URL and snippet), or "The sources do not say." ([answers.md](docs/phase2/answers.md)) |
 | `GET /stats` | viewer | Queue, workers, counters, recent crawls |
 | `GET /dlq` | admin | Failed jobs with URL, last error and attempt count (`kind=Crawl` or `Index` to filter) |
 | `POST /dlq/{id}/retry` | admin | Send a failed job back to the queue |

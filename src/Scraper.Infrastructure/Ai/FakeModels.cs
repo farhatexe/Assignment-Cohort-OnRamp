@@ -24,7 +24,27 @@ public sealed class FakeChatModel(string model, Func<ChatRequest, string>? respo
 
     private static string Canned(ChatRequest request) => request.JsonSchema is null
         ? $"Fake answer to: {request.Prompt[..Math.Min(60, request.Prompt.Length)]}"
-        : "{}";
+        : request.Operation == "ask" ? CannedAnswer(request.Prompt) : "{}";
+
+    /// <summary>
+    /// For /ask without an API key: one claim that quotes the first line of source [1], marked as
+    /// fake, so the whole flow (retrieval, citation check, UI) can be tried at no cost.
+    /// </summary>
+    private static string CannedAnswer(string prompt)
+    {
+        var lines = prompt.Split('\n');
+        var site = Array.FindIndex(lines, l => l.StartsWith("Site: ", StringComparison.Ordinal));
+        var quote = site >= 0 && site + 1 < lines.Length ? lines[site + 1].Trim() : string.Empty;
+        quote = quote.Length > 120 ? quote[..120] : quote;
+        return quote.Length == 0
+            ? """{"answerable":false,"claims":[],"missing":""}"""
+            : System.Text.Json.JsonSerializer.Serialize(new
+            {
+                answerable = true,
+                claims = new[] { new { text = $"[Fake model, no API key] Source 1 says: {quote}", citations = new[] { new { source = 1, quote } } } },
+                missing = string.Empty,
+            });
+    }
 }
 
 /// <summary>

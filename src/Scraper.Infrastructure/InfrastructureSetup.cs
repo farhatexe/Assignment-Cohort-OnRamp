@@ -59,6 +59,7 @@ public static class InfrastructureSetup
         services.AddScoped<CrawlCoordinator>();
         services.AddScoped<DocumentIndexer>();
         services.AddScoped<Retrieval.HybridSearch>();
+        services.AddScoped<Answering.AnswerService>();
 
         services.AddHttpClient(RobotsCache.HttpClientName, ConfigureClient)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All });

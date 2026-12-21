@@ -316,8 +316,8 @@ public sealed class ApiTests(ApiFixture api)
 
         var found = await viewer.GetFromJsonAsync<HybridSearchResponse>($"/search/hybrid?q=lighthouses%20{tag}&site=books&setting=large", Json);
 
-        var hit = Assert.Single(found!.Items);
-        Assert.Equal(("books", "large", 1, 1), (hit.Site, found.Setting, hit.KeywordRank, hit.VectorRank));
+        var hit = found!.Items[0]; // other tests' pages may share a word and come after it
+        Assert.Equal(($"https://books.example/hybrid/{tag}", "large", 1, 1), (hit.Url, found.Setting, hit.KeywordRank, hit.VectorRank));
         Assert.Contains("lighthouses", hit.Text, StringComparison.Ordinal);
         Assert.Empty(found.Warnings);
 
@@ -329,6 +329,37 @@ public sealed class ApiTests(ApiFixture api)
         Assert.True(problem.GetProperty("errors").TryGetProperty("limit", out _));
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await (await api.ClientAsync()).GetAsync($"/search/hybrid?q={tag}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Ask_answers_with_a_checked_citation_and_validates_its_input()
+    {
+        var tag = "k" + Guid.NewGuid().ToString("N")[..8];
+        var result = await SaveAsync($"https://books.example/ask/{tag}", $"<h1>Lighthouse {tag}</h1><p>The lighthouse {tag} opens at nine.</p>");
+        await api.WithScopeAsync(sp => sp.GetRequiredService<Scraper.Infrastructure.Indexing.DocumentIndexer>()
+            .IndexAsync(new Scraper.Core.Indexing.IndexJob(result.DocumentId!.Value, result.Version, Guid.Empty, "books", "unused"), default));
+        var viewer = await api.ClientAsync("viewer");
+
+        var response = await viewer.PostAsJsonAsync("/ask", new { question = $"When does the lighthouse {tag} open?", site = "books" });
+
+        response.EnsureSuccessStatusCode();
+        var answer = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(answer.GetProperty("answerable").GetBoolean()); // the fake model quotes source 1
+        Assert.Equal("rag", answer.GetProperty("mode").GetString());
+        var citation = answer.GetProperty("citations")[0];
+        Assert.Equal($"https://books.example/ask/{tag}", citation.GetProperty("url").GetString());
+        Assert.Contains("opens at nine", citation.GetProperty("snippet").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith("[1]", answer.GetProperty("text").GetString(), StringComparison.Ordinal);
+
+        var bad = await viewer.PostAsJsonAsync("/ask", new { question = "", mode = "vector", setting = "huge", topK = 99 });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        var errors = (await bad.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        Assert.All(new[] { "question", "mode", "setting", "topK" }, key => Assert.True(errors.TryGetProperty(key, out _), key));
+
+        var graph = await viewer.PostAsJsonAsync("/ask", new { question = "anything", mode = "graph" });
+        Assert.Equal(HttpStatusCode.NotImplemented, graph.StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await (await api.ClientAsync()).PostAsJsonAsync("/ask", new { question = "x" })).StatusCode);
     }
 
     [Fact]
