@@ -17,8 +17,9 @@ namespace Scraper.Worker;
 /// index.poison and so to the dead-letter table. A message is acked only once its result is
 /// committed or its retry is safely queued; a worker killed mid-job leaves it to another worker.
 ///
-/// When graph extraction is on (Extraction__Enabled), a newly indexed version of a catalog page
-/// queues its extract job: extraction reads the new chunks, so it must come after indexing.
+/// After a catalog page is indexed, the provenance of its graph facts is re-linked to the new chunks
+/// (no model call). When graph extraction is on (Extraction__Enabled), the page also queues its extract
+/// job: extraction reads the new chunks, so it must come after indexing.
 /// </summary>
 public sealed class IndexWorker(
     IndexQueue queue,
@@ -93,9 +94,14 @@ public sealed class IndexWorker(
             {
                 logger.LogInformation("{Outcome} {Url} v{Version}: {Reason}", result.Outcome, job.Url, job.Version, result.Reason ?? $"{result.Chunks} chunks");
             }
-            else if (extraction.Value.Enabled && Ontology.Default.InstitutionForSite(job.SiteKey) is not null)
+            else if (Ontology.Default.InstitutionForSite(job.SiteKey) is not null)
             {
-                await extractQueue.PublishAsync(new ExtractJob(job.DocumentId, job.Version, job.CrawlId, job.SiteKey, job.Url), ct: CancellationToken.None);
+                // New chunks: the facts' provenance follows them (no model call; indexing runs on PostgreSQL only).
+                await scope.ServiceProvider.GetRequiredService<GraphExtractor>().RelinkAsync(job.DocumentId, ct);
+                if (extraction.Value.Enabled)
+                {
+                    await extractQueue.PublishAsync(new ExtractJob(job.DocumentId, job.Version, job.CrawlId, job.SiteKey, job.Url), ct: CancellationToken.None);
+                }
             }
 
             return true;

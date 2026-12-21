@@ -97,6 +97,7 @@ public sealed partial class GraphExtractor(
 
         var chat = job.Model is null ? models.Chat(ModelRole.Extraction) : models.Chat(ModelRole.Extraction, job.Model);
         var context = new Context(document, chunks.Select(c => c with { Normalized = ExtractionValidator.Normalize(c.Text) }).ToList(), chat, ModelName(chat));
+        await RelinkAsync(context, records, ct);
         int called = 0, cached = 0, accepted = 0, rejected = 0;
         foreach (var record in records)
         {
@@ -120,6 +121,70 @@ public sealed partial class GraphExtractor(
         }
 
         return new ExtractResult("Extracted", records.Count, called, cached, accepted, rejected);
+    }
+
+    /// <summary>
+    /// Points the provenance of a page's current facts at its current chunks. A page indexed again
+    /// without a new version (a forced re-index after a chunking change) gets new chunks, and facts
+    /// written before still name the old ones, which retrieval never shows. No model call: each fact's
+    /// supporting text is found again in the new chunks. Runs after every index job and every extract job.
+    /// </summary>
+    /// <returns>The facts re-linked (0 when all were current).</returns>
+    public async Task<int> RelinkAsync(Guid documentId, CancellationToken ct)
+    {
+        var document = await db.Documents.AsNoTracking().FirstOrDefaultAsync(d => d.Id == documentId, ct);
+        if (document is null || document.IsRemoved || Ontology.Default.InstitutionForSite(document.SiteKey) is null)
+        {
+            return 0;
+        }
+
+        var chunks = await db.Chunks.AsNoTracking()
+            .Where(c => c.DocumentId == document.Id && c.Setting == SmallSetting && c.IsCurrent && c.DocumentVersion == document.Version)
+            .OrderBy(c => c.Ordinal)
+            .Select(c => new ChunkText(c.Id, c.Text))
+            .ToListAsync(ct);
+        if (chunks.Count == 0)
+        {
+            return 0;
+        }
+
+        var blocks = JsonSerializer.Deserialize<List<ContentBlock>>(document.BlocksJson, Json) ?? [];
+        var fields = JsonSerializer.Deserialize<Dictionary<string, string>>(document.FieldsJson, Json) ?? [];
+        var records = CourseRecords.Read(Ontology.Default, document.SiteKey, document.Title, fields, blocks);
+        var context = new Context(document, chunks.Select(c => c with { Normalized = ExtractionValidator.Normalize(c.Text) }).ToList(), null!, string.Empty);
+        return await RelinkAsync(context, records, ct);
+    }
+
+    private async Task<int> RelinkAsync(Context context, IReadOnlyList<CourseRecord> records, CancellationToken ct)
+    {
+        var current = context.Chunks.Select(c => c.Id).ToList();
+        var stale = await db.GraphExtractions
+            .Where(e => e.DocumentId == context.Document.Id && e.IsCurrent && (e.ChunkId == null || !current.Contains(e.ChunkId.Value)))
+            .ToListAsync(ct);
+        if (stale.Count == 0)
+        {
+            return 0;
+        }
+
+        var byKey = records.GroupBy(r => r.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var ids = stale.Select(e => e.Id).ToList();
+        var facts = await db.ExtractedFacts.Where(f => ids.Contains(f.ExtractionId)).ToListAsync(ct);
+        foreach (var extraction in stale)
+        {
+            var start = byKey.TryGetValue(extraction.CourseKey, out var record)
+                ? ChunkFor(context, record.Header) ?? ChunkFor(context, record.Text.Split('\n')[0]) ?? context.Chunks[0].Id
+                : context.Chunks[0].Id;
+            extraction.ChunkId = start;
+            foreach (var fact in facts.Where(f => f.ExtractionId == extraction.Id))
+            {
+                fact.ChunkId = (fact.Span is null ? null : ChunkFor(context, fact.Span)) ?? start;
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+        logger.LogInformation("{Url}: provenance of {Facts} facts re-linked to the current chunks", context.Document.Url, facts.Count);
+        return facts.Count;
     }
 
     /// <summary>The page's structural facts, written once per document version and rules version.</summary>

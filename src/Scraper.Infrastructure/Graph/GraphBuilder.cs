@@ -35,7 +35,8 @@ public sealed class GraphBuilder(ScraperDbContext db, IModels models, ILogger<Gr
     {
         var model = Model;
         var facts = Current(model);
-        var watermark = $"{await facts.MaxAsync(f => (long?)f.Id, ct) ?? 0}:{await facts.CountAsync(ct)}";
+        // Changes when a fact is added or retired, or when its provenance moves to new chunks.
+        var watermark = $"{await facts.MaxAsync(f => (long?)f.Id, ct) ?? 0}:{await facts.CountAsync(ct)}:{await facts.SumAsync(f => f.ChunkId ?? 0, ct)}";
         var last = await db.GraphBuilds.AsNoTracking().Where(b => b.FinishedAt != null && b.Error == null)
             .OrderByDescending(b => b.Id).FirstOrDefaultAsync(ct);
         if (!force && last is not null && last.Watermark == watermark && last.Model == model)

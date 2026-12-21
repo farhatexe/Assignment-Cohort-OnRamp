@@ -84,6 +84,33 @@ public sealed class GraphExtractorTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task A_forced_reindex_moves_the_facts_provenance_to_the_new_chunks_without_a_model_call()
+    {
+        var (id, _) = await SavePageAsync("Fundamentals of programming.");
+        var valid = $$"""{"course":"{{_subject}} 101","kind":"prerequisite","group":1,"minGrade":"C","concurrent":false,"span":"{{_subject}} 101 with a minimum grade of C"}""";
+        var chat = new ScriptedChat(prompt => prompt.Contains($"{_subject} 445", StringComparison.Ordinal) ? Output(valid) : Output(string.Empty));
+        await ExtractAsync(id, chat);
+
+        await IndexingHelpers.IndexAsync(fixture, Site, id, new CountingEmbedding(), force: true); // same version, new chunk rows
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.True(await StaleAsync(db, id) > 0);
+            var relinked = await new GraphExtractor(db, new TestModels(new CountingEmbedding(), chat),
+                Options.Create(new ExtractionOptions()), NullLogger<GraphExtractor>.Instance).RelinkAsync(id, default);
+            Assert.True(relinked > 0);
+        }
+
+        await using var check = fixture.CreateContext();
+        Assert.Equal(0, await StaleAsync(check, id));
+        Assert.Equal(2, chat.Calls); // the re-link asked no model
+        var requires = await check.ExtractedFacts.SingleAsync(f => f.DocumentId == id && f.IsCurrent && f.Type == "REQUIRES");
+        Assert.Contains(requires.Span!, (await check.Chunks.SingleAsync(c => c.Id == requires.ChunkId)).Text, StringComparison.Ordinal);
+    }
+
+    private static Task<int> StaleAsync(Scraper.Data.ScraperDbContext db, Guid id) =>
+        db.ExtractedFacts.CountAsync(f => f.DocumentId == id && f.IsCurrent && !db.Chunks.Any(c => c.Id == f.ChunkId && c.IsCurrent));
+
+    [Fact]
     public async Task Output_that_is_not_json_is_rejected_whole_and_kept_for_audit()
     {
         var (id, _) = await SavePageAsync("Fundamentals of programming.");
