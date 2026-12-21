@@ -1,0 +1,42 @@
+@model GraphCanvasModel
+@using System.Text.Json
+@{
+    // Embedded as JSON for graph.js. System.Text.Json escapes <, > and & so the data cannot close the script tag.
+    var data = JsonSerializer.Serialize(new
+    {
+        start = Model.Start,
+        depth = Model.Depth,
+        types = Model.Types,
+        nodes = Model.Nodes,
+        edges = Model.Edges,
+    }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    var id = "g" + Guid.NewGuid().ToString("N")[..8];
+}
+<div class="graph" id="@id">
+    <ul class="legend" aria-label="Node types">
+        <li><span class="swatch t-course"></span>Course</li>
+        <li><span class="swatch t-department"></span>Department</li>
+        <li><span class="swatch t-institution"></span>Institution</li>
+        <li><span class="swatch t-topic"></span>Topic</li>
+        <li><span class="swatch t-breadth"></span>Breadth category</li>
+    </ul>
+    <div class="canvas" role="img" aria-label="Graph of @Model.Nodes.Count nodes and @Model.Edges.Count edges; the same edges are listed in the table below"></div>
+    <aside class="evidence" aria-live="polite"><p class="muted small">Click an edge to see its sources.</p></aside>
+    <script type="application/json" class="graph-data">@Html.Raw(data)</script>
+    <details>
+        <summary>@Model.Edges.Count edges as a table</summary>
+        <table class="small">
+            <thead><tr><th>From</th><th>Relation</th><th>To</th><th>Sources</th></tr></thead>
+            <tbody>
+                @{ var names = Model.Nodes.ToDictionary(n => n.Key, n => n.Name); }
+                @foreach (var e in Model.Edges)
+                {
+                    <tr>
+                        <td>@names.GetValueOrDefault(e.From, e.From)</td><td>@e.Type</td><td>@names.GetValueOrDefault(e.To, e.To)</td>
+                        <td>@foreach (var v in e.Evidence.DistinctBy(v => v.Url)) { <a href="@v.Url" target="_blank" rel="noopener noreferrer">page</a> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </details>
+</div>

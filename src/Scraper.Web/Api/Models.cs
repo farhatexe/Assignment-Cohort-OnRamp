@@ -60,3 +60,32 @@ public sealed record VersionDetail(
     IReadOnlyList<ContentBlock> Blocks, IReadOnlyDictionary<string, string> Fields);
 
 public sealed record LinkInfo(string TargetUrl, string Text, Guid? TargetDocumentId);
+
+// Phase 2: answers (POST /ask) and the knowledge graph (GET /graph/...).
+
+public sealed record AnswerCitation(int Number, long ChunkId, Guid DocumentId, int Version, string Url, string Title, string Site, string Snippet);
+
+public sealed record AnswerClaim(string Text, IReadOnlyList<int> Citations);
+
+public sealed record RetrievedChunk(int Source, long ChunkId, string Url, string Site, string Title, double Score);
+
+public sealed record GraphSeed(string Key, string Type, string Name, string Matched, string How);
+
+public sealed record GraphFactLine(int Number, long EdgeId, string Text, IReadOnlyList<int> Sources);
+
+public sealed record GraphNodeView(string Key, string Type, string? Institution, string Name, bool Crawled, int Pages, int Depth);
+
+public sealed record GraphEvidenceView(string Url, long? ChunkId, string? Span, string Source);
+
+public sealed record GraphEdgeView(long Id, string Type, string From, string To, IReadOnlyList<GraphEvidenceView> Evidence);
+
+public sealed record GraphAnswerContext(IReadOnlyList<GraphSeed> Seeds, IReadOnlyList<GraphFactLine> Facts, IReadOnlyList<GraphNodeView> Nodes, IReadOnlyList<GraphEdgeView> Edges);
+
+public sealed record Answer(
+    string Question, string Mode, bool Answerable, string Text, IReadOnlyList<AnswerClaim> Claims, IReadOnlyList<AnswerCitation> Citations,
+    string? Missing, int RemovedCitations, int DroppedClaims, IReadOnlyList<RetrievedChunk> Retrieved, string? Model,
+    IReadOnlyList<string> Warnings, GraphAnswerContext? Graph);
+
+public sealed record Subgraph(string Start, int Depth, IReadOnlyList<GraphNodeView> Nodes, IReadOnlyList<GraphEdgeView> Edges, bool Truncated);
+
+public sealed record GraphSearchResponse(int Count, IReadOnlyList<GraphNodeView> Nodes);

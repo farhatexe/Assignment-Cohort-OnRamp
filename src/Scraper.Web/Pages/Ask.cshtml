@@ -1,0 +1,132 @@
+@page "/ask"
+@model AskModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Ask";
+    var graph = Model.Answer?.Graph;
+}
+
+<h1>Ask</h1>
+
+<form method="post" class="ask">
+    <label>Question
+        <textarea name="Question" rows="2" maxlength="1000" placeholder="e.g. What do I need before CS 445 at CSU, and before that?" required autofocus>@Model.Question</textarea>
+    </label>
+    <div class="inline">
+        <fieldset class="toggle" aria-label="Retrieval mode">
+            <label><input type="radio" name="Mode" value="rag" checked="@(Model.Mode == "rag")" /> RAG <span class="muted small">(hybrid search)</span></label>
+            <label><input type="radio" name="Mode" value="graph" checked="@(Model.Mode == "graph")" /> GraphRAG <span class="muted small">(knowledge graph)</span></label>
+        </fieldset>
+        <select name="Site" aria-label="Site">
+            <option value="">All sites</option>
+            @foreach (var site in Model.Sites)
+            {
+                <option value="@site.Key" selected="@(site.Key == Model.Site)">@site.Name</option>
+            }
+        </select>
+        <button type="submit">Ask</button>
+    </div>
+    <p class="muted small">Each question is one call to the answer model. Answers use only the crawled pages, and every claim cites them.</p>
+</form>
+
+@if (Model.Error is not null)
+{
+    <p class="alert error" role="alert">@Model.Error</p>
+}
+
+@if (Model.Answer is { } answer)
+{
+    <section class="card answer" aria-live="polite">
+        <h2>Answer <span class="badge">@(answer.Mode == "graph" ? "GraphRAG" : "RAG")</span></h2>
+        @foreach (var warning in answer.Warnings)
+        {
+            <p class="alert">@warning</p>
+        }
+        @if (!answer.Answerable)
+        {
+            <p><strong>@answer.Text</strong></p>
+        }
+        else
+        {
+            @foreach (var claim in answer.Claims)
+            {
+                <p class="claim">@claim.Text
+                    @foreach (var n in claim.Citations)
+                    {
+                        var c = Model.Citation(n);
+                        <a class="cite" href="@c?.Url" target="_blank" rel="noopener noreferrer" title="@c?.Title">[@n]</a>
+                    }
+                </p>
+            }
+        }
+        @if (answer.Missing is { Length: > 0 } missing)
+        {
+            <p class="muted"><strong>Not in the sources:</strong> @missing</p>
+        }
+
+        @if (answer.Citations.Count > 0)
+        {
+            <h3>Sources</h3>
+            <ol class="citations">
+                @foreach (var c in answer.Citations)
+                {
+                    <li value="@c.Number" id="cite-@c.Number">
+                        <a href="@c.Url" target="_blank" rel="noopener noreferrer">@c.Title</a> <span class="badge">@c.Site</span>
+                        <div class="url">@c.Url · <a href="/documents/@c.DocumentId">stored version @c.Version</a></div>
+                        <blockquote>“@c.Snippet”</blockquote>
+                    </li>
+                }
+            </ol>
+        }
+        <p class="muted small">Model: @(answer.Model ?? "none (no source found)") · citations removed by the check: @answer.RemovedCitations · claims dropped: @answer.DroppedClaims</p>
+    </section>
+
+    @if (graph is not null)
+    {
+        <section class="card">
+            <h2>Subgraph used</h2>
+            @if (graph.Seeds.Count == 0)
+            {
+                <p class="muted">No entity of the graph was found for this question.</p>
+            }
+            else
+            {
+                <p>Started from:
+                    @foreach (var s in graph.Seeds)
+                    {
+                        <a class="badge" href="/graph?node=@Uri.EscapeDataString(s.Key)">@s.Name</a>
+                    }
+                    <span class="muted small">(@(graph.Seeds[0].How == "search" ? "found through search" : "named in the question"))</span>
+                </p>
+                <partial name="_GraphCanvas" model="@(new GraphCanvasModel(graph.Seeds.Select(s => s.Key).ToList(), graph.Nodes, graph.Edges))" />
+                <details>
+                    <summary>@graph.Facts.Count facts shown to the model</summary>
+                    <ol class="small">
+                        @foreach (var f in graph.Facts)
+                        {
+                            <li value="@f.Number">@f.Text <span class="muted">(sources: @(f.Sources.Count == 0 ? "none shown" : string.Join(", ", f.Sources)))</span></li>
+                        }
+                    </ol>
+                </details>
+            }
+        </section>
+    }
+
+    <details class="card">
+        <summary>@answer.Retrieved.Count retrieved chunks</summary>
+        <table>
+            <thead><tr><th>#</th><th>Page</th><th>Site</th><th>Score</th></tr></thead>
+            <tbody>
+                @foreach (var r in answer.Retrieved)
+                {
+                    <tr><td>@r.Source</td><td><a href="@r.Url" target="_blank" rel="noopener noreferrer">@r.Title</a></td><td>@r.Site</td><td>@r.Score.ToString("0.0000")</td></tr>
+                }
+            </tbody>
+        </table>
+    </details>
+}
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js" crossorigin="anonymous"></script>
+    <script src="~/js/graph.js" asp-append-version="true"></script>
+}

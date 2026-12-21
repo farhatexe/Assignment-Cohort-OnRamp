@@ -34,7 +34,8 @@ graph ontology: [graph/ontology.md](graph/ontology.md) ·
 graph extraction: [docs/phase2/extraction.md](docs/phase2/extraction.md) ·
 entity resolution: [docs/phase2/entity-resolution.md](docs/phase2/entity-resolution.md) ·
 graph tables and traversal: [docs/phase2/graph.md](docs/phase2/graph.md) ·
-GraphRAG answers: [docs/phase2/graph-retrieval.md](docs/phase2/graph-retrieval.md).
+GraphRAG answers: [docs/phase2/graph-retrieval.md](docs/phase2/graph-retrieval.md) ·
+Ask page and graph view: [docs/phase2/ui.md](docs/phase2/ui.md).
 
 ---
 

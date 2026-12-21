@@ -153,9 +153,9 @@ string" gap does not apply.
 | U1 | `GET /search/hybrid?q=` with scores | Done (M5) |
 | U2 | `POST /ask` with `mode` = `rag` or `graph`: answer with citations (URL and snippet) | Done (`rag` M6, `graph` M12) |
 | U3 | `GET /graph/nodes/{id}/neighbors?depth=` | Done (M11, with `types`, `direction`, evidence) |
-| U4 | Same authentication as Phase 1; all endpoints in Swagger | To do |
-| U5 | Ask page: question box, answer with numbered citations that open the source page; RAG / GraphRAG toggle | To do |
-| U6 | Graph view: search a node, see its neighborhood (Cytoscape.js); clicking an edge shows its source URLs | To do |
+| U4 | Same authentication as Phase 1; all endpoints in Swagger | Done (`/ask` and the ten `/graph` endpoints use the Phase 1 tokens and roles, and appear in Swagger) |
+| U5 | Ask page: question box, answer with numbered citations that open the source page; RAG / GraphRAG toggle | Done (M13: [ui.md](ui.md)) |
+| U6 | Graph view: search a node, see its neighborhood (Cytoscape.js); clicking an edge shows its source URLs | Done (M13: page and tests; the drawing is still to be seen in a browser that can reach the CDN) |
 
 ### Report, video, deliverables (15)
 

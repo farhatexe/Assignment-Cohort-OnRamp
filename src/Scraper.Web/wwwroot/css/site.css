@@ -67,3 +67,29 @@ mark { background: #ffe58a; padding: 0 .1em; }
 .fields dt { font-weight: 600; }
 .fields dd { margin: 0; }
 .links { padding-left: 1.2rem; }
+
+/* Phase 2: Ask and the graph view */
+form.ask textarea { width: 100%; box-sizing: border-box; padding: .5rem .6rem; border: 1px solid #c8ccd3; border-radius: 6px; font: inherit; }
+form.ask .inline { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+fieldset.toggle { display: flex; gap: 1rem; border: 1px solid var(--line); border-radius: 6px; padding: .35rem .7rem; margin: 0; }
+fieldset.toggle label { flex-direction: row; align-items: center; gap: .35rem; margin: 0; }
+.answer .claim { line-height: 1.55; }
+a.cite { font-size: .8em; vertical-align: super; text-decoration: none; margin-left: .1em; }
+.citations li { margin-bottom: .75rem; }
+blockquote { margin: .3rem 0 0; padding-left: .7rem; border-left: 3px solid var(--line); color: #354055; font-size: .9rem; }
+.found { list-style: none; padding: 0; }
+.found li { padding: .25rem .4rem; }
+.found li.selected { background: #eef3ff; }
+.graph { display: grid; grid-template-columns: 1fr 300px; gap: .75rem; }
+.graph .legend { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 1rem; list-style: none; padding: 0; margin: 0; font-size: .85rem; }
+.graph .canvas { height: 520px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.graph .evidence { font-size: .85rem; overflow-wrap: anywhere; max-height: 520px; overflow-y: auto; }
+.graph .evidence ul { padding-left: 1rem; }
+.graph details { grid-column: 1 / -1; }
+.swatch { display: inline-block; width: 12px; height: 12px; margin-right: .35rem; vertical-align: -1px; border-radius: 50%; }
+.swatch.t-course { background: #257de0; }
+.swatch.t-department { background: #f47230; border-radius: 3px; }
+.swatch.t-institution { background: #00b894; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); border-radius: 0; }
+.swatch.t-topic { background: #f2a600; transform: rotate(45deg) scale(.8); border-radius: 0; }
+.swatch.t-breadth { background: #ee7fac; clip-path: polygon(50% 0, 100% 100%, 0 100%); border-radius: 0; }
+@media (max-width: 800px) { .graph { grid-template-columns: 1fr; } }

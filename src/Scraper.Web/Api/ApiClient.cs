@@ -60,6 +60,19 @@ public sealed class ApiClient(HttpClient http, IHttpContextAccessor context)
 
     public Task<List<LinkInfo>> GetLinksAsync(Guid id, CancellationToken ct) => GetAsync<List<LinkInfo>>($"documents/{id}/links", ct);
 
+    /// <summary>One question: a paid answer-model call on the API side (rate-limited per user).</summary>
+    public async Task<Answer> AskAsync(string question, string mode, string? site, CancellationToken ct)
+    {
+        using var response = await SendAsync(HttpMethod.Post, "ask", new { question, mode, site = string.IsNullOrWhiteSpace(site) ? null : site }, ct);
+        return (await response.Content.ReadFromJsonAsync<Answer>(Json, ct))!;
+    }
+
+    public Task<GraphSearchResponse> FindNodesAsync(string q, CancellationToken ct) =>
+        GetAsync<GraphSearchResponse>($"graph/nodes?q={Uri.EscapeDataString(q)}&limit=20", ct);
+
+    public Task<Subgraph> GetNeighborsAsync(string key, int depth, string? types, CancellationToken ct) =>
+        GetAsync<Subgraph>($"graph/nodes/{Uri.EscapeDataString(key)}/neighbors?depth={depth}&limit=150&types={Uri.EscapeDataString(types ?? string.Empty)}", ct);
+
     public async Task<CrawlSummary> StartCrawlAsync(string site, string mode, int? maxPages, int? maxDepth, CancellationToken ct)
     {
         using var response = await SendAsync(HttpMethod.Post, "crawls", new { site, mode, maxPages, maxDepth }, ct);

@@ -1,0 +1,74 @@
+@page "/graph"
+@model GraphModel
+@{
+    ViewData["Title"] = "Graph";
+    var start = Model.Subgraph?.Nodes.FirstOrDefault(n => n.Depth == 0);
+}
+
+<h1>Knowledge graph</h1>
+
+<form method="get" class="inline search">
+    <input name="q" value="@Model.Q" placeholder="Course code or name, e.g. CS 445, CSC311H1, 6.033, linear algebra" aria-label="Find a node" autofocus />
+    <button type="submit">Find</button>
+</form>
+
+@if (Model.Error is not null)
+{
+    <p class="alert error" role="alert">@Model.Error</p>
+}
+
+@if (!string.IsNullOrWhiteSpace(Model.Q) && Model.Found.Count == 0 && Model.Error is null)
+{
+    <p class="muted">No node matches “@Model.Q”.</p>
+}
+else if (Model.Found.Count > 1)
+{
+    <ul class="found">
+        @foreach (var n in Model.Found)
+        {
+            <li class="@(n.Key == Model.Node ? "selected" : null)">
+                <a href="?q=@Uri.EscapeDataString(Model.Q!)&node=@Uri.EscapeDataString(n.Key)&depth=@Model.Depth">@n.Name</a>
+                <span class="badge">@n.Type</span> <span class="muted small">@n.Key</span>
+            </li>
+        }
+    </ul>
+}
+
+@if (Model.Missing)
+{
+    <p class="alert">The node “@Model.Node” is not in the graph.</p>
+}
+
+@if (Model.Subgraph is { } sub && start is not null)
+{
+    <section class="card">
+        <h2>@start.Name <span class="badge">@start.Type</span> @if (!start.Crawled) { <span class="badge bad">page not crawled</span> }</h2>
+        <form method="get" class="inline">
+            <input type="hidden" name="node" value="@Model.Node" />
+            <input type="hidden" name="q" value="@Model.Q" />
+            <label>Depth
+                <select name="depth" onchange="this.form.submit()">
+                    @for (var d = 1; d <= 3; d++) { <option value="@d" selected="@(d == Model.Depth)">@d</option> }
+                </select>
+            </label>
+            <label>Relation
+                <select name="types" onchange="this.form.submit()">
+                    <option value="">All</option>
+                    @foreach (var t in GraphModel.EdgeTypes) { <option value="@t" selected="@(t == Model.Types)">@t</option> }
+                </select>
+            </label>
+            <noscript><button type="submit">Show</button></noscript>
+        </form>
+        <p class="muted small">@sub.Nodes.Count nodes, @sub.Edges.Count edges@(sub.Truncated ? " (the nearest 150 nodes are shown)" : ""). Click a node to move there; click an edge to see the pages that state it.</p>
+        <partial name="_GraphCanvas" model="@(new GraphCanvasModel([start.Key], sub.Nodes, sub.Edges, Model.Depth, Model.Types))" />
+    </section>
+}
+else if (string.IsNullOrWhiteSpace(Model.Q) && Model.Node is null)
+{
+    <p class="muted">Find a course, department, topic or institution to see its neighborhood and where each relation comes from.</p>
+}
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js" crossorigin="anonymous"></script>
+    <script src="~/js/graph.js" asp-append-version="true"></script>
+}
