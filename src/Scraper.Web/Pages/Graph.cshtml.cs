@@ -9,7 +9,7 @@ namespace Scraper.Web.Pages;
 /// </summary>
 public sealed class GraphModel(ApiClient api) : ApiPage
 {
-    public static readonly string[] EdgeTypes = ["REQUIRES", "EXCLUDES", "CROSS_LISTED_AS", "REPLACES", "COVERS", "IN_DEPARTMENT", "PART_OF", "COUNTS_FOR"];
+    public static readonly string[] EdgeTypes = ["REQUIRES", "EXCLUDES", "CROSS_LISTED_AS", "REPLACES", "COVERS", "IN_DEPARTMENT", "PART_OF", "COUNTS_FOR", "LINKS_TO"];
 
     [BindProperty(SupportsGet = true)]
     public string? Q { get; set; }

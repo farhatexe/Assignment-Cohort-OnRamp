@@ -48,6 +48,11 @@ public sealed partial class GraphRetriever(ScraperDbContext db, GraphQueries gra
 
     public static readonly IReadOnlyList<string> CourseRelations = ["REQUIRES", "EXCLUDES", "CROSS_LISTED_AS", "REPLACES", "COVERS"];
 
+    /// <summary>The course relations plus the link edges of Phase 1's link table (bonus C+, M15).</summary>
+    public static readonly IReadOnlyList<string> CourseRelationsAndLinks = [.. CourseRelations, LinkEdges.Type];
+
+    private static readonly string[] AllButLinks = [.. Ontology.Default.EdgeTypes.Keys.Where(t => t != LinkEdges.Type)];
+
     /// <summary>Words that are never a name on their own, though some are aliases (a department "ART" is fine; "the" is not).</summary>
     private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
     {
@@ -60,7 +65,15 @@ public sealed partial class GraphRetriever(ScraperDbContext db, GraphQueries gra
         "students", "department", "departments", "topic", "topics", "covers", "cover", "teach", "teaches", "class", "classes",
     };
 
-    public async Task<GraphRetrieval> RetrieveAsync(string question, string? site, int topK, CancellationToken ct)
+    public Task<GraphRetrieval> RetrieveAsync(string question, string? site, int topK, CancellationToken ct) =>
+        RetrieveAsync(question, site, topK, links: true, ct);
+
+    /// <param name="question">The question.</param>
+    /// <param name="site">Only this catalog, or null for all three.</param>
+    /// <param name="topK">How many chunks to return.</param>
+    /// <param name="links">Walk the link edges too (the default); false measures the graph without them.</param>
+    /// <param name="ct">Cancellation.</param>
+    public async Task<GraphRetrieval> RetrieveAsync(string question, string? site, int topK, bool links, CancellationToken ct)
     {
         var warnings = new List<string>();
         var institution = site is null ? null : Ontology.Default.InstitutionForSite(site)?.Key;
@@ -88,10 +101,11 @@ public sealed partial class GraphRetriever(ScraperDbContext db, GraphQueries gra
         // Step 2: walk from every seed and merge the subgraphs (a node keeps its smallest depth).
         var nodes = new Dictionary<string, GraphNodeView>(StringComparer.Ordinal);
         var edges = new Dictionary<long, GraphEdgeView>();
+        var relations = links ? CourseRelationsAndLinks : CourseRelations;
         foreach (var seed in seeds)
         {
-            var course = await graph.NeighborsAsync(seed.Key, 2, CourseRelations, "both", 40, ct);
-            var around = await graph.NeighborsAsync(seed.Key, 1, null, "both", 25, ct);
+            var course = await graph.NeighborsAsync(seed.Key, 2, relations, "both", 40, ct);
+            var around = await graph.NeighborsAsync(seed.Key, 1, links ? null : AllButLinks, "both", 25, ct);
             foreach (var part in new[] { course, around }.OfType<Subgraph>())
             {
                 foreach (var n in part.Nodes)
@@ -109,17 +123,32 @@ public sealed partial class GraphRetriever(ScraperDbContext db, GraphQueries gra
             }
         }
 
-        // Step 3: facts nearest the seeds first; course relations before structure.
+        // Step 3: facts nearest the seeds first; course relations before structure; among those, the
+        // course whose title shares words with the question, a stated relation before a bare link, and
+        // a link the seed's page makes before a link to it.
         var seedKeys = seeds.Select(s => s.Key).ToHashSet(StringComparer.Ordinal);
+        var asked = Words(question).Where(w => !StopWords.Contains(w)).ToHashSet(StringComparer.Ordinal);
+        string Far(GraphEdgeView e) => nodes[e.From].Depth > nodes[e.To].Depth ? e.From : e.To;
         var ranked = edges.Values
             .OrderBy(e => Math.Min(nodes[e.From].Depth, nodes[e.To].Depth))
-            .ThenBy(e => CourseRelations.Contains(e.Type) ? 0 : 1)
+            .ThenBy(e => relations.Contains(e.Type) ? 0 : 1)
+            .ThenByDescending(e => Words(nodes[Far(e)].Name).Distinct().Count(asked.Contains))
+            .ThenBy(e => e.Type == LinkEdges.Type ? 1 : 0)
+            .ThenBy(e => e.Type == LinkEdges.Type && seedKeys.Contains(e.To) ? 1 : 0)
             .ThenBy(e => e.Id)
             .Take(MaxFacts)
             .ToList();
 
+        // Chunks: the seeds' own records; then, fact by fact, the own record of the course the fact
+        // reaches and the fact's evidence. The second step of a chain needs the reached course's page.
+        var reached = ranked.Where(e => relations.Contains(e.Type)).Select(Far)
+            .Where(k => !seedKeys.Contains(k) && nodes[k].Type == "Course" && nodes[k].Crawled).Distinct().ToList();
+        var own = await OwnChunksAsync([.. seedKeys, .. reached], ct);
+        var order = seeds.SelectMany(s => own.GetValueOrDefault(s.Key, []).Take(2))
+            .Concat(ranked.SelectMany(e => (relations.Contains(e.Type) && own.TryGetValue(Far(e), out var reachedOwn) ? reachedOwn.Take(1) : [])
+                .Concat(e.Evidence.Select(v => v.ChunkId).OfType<long>())));
         var chunkIds = new List<long>();
-        foreach (var id in (await OwnChunksAsync(seedKeys, ct)).Concat(ranked.SelectMany(e => e.Evidence).Select(v => v.ChunkId).OfType<long>()))
+        foreach (var id in order)
         {
             if (chunkIds.Count < topK && !chunkIds.Contains(id))
             {
@@ -228,15 +257,16 @@ public sealed partial class GraphRetriever(ScraperDbContext db, GraphQueries gra
         return [.. keys.Where(nodes.ContainsKey).Select(k => new GraphSeed(k, nodes[k].Type, nodes[k].Name, string.Empty, "search"))];
     }
 
-    /// <summary>The chunks that hold the seeds' own course records (title, description, requirements).</summary>
-    private async Task<List<long>> OwnChunksAsync(IReadOnlyCollection<string> keys, CancellationToken ct)
+    /// <summary>The chunks that hold courses' own records (title, description, requirements), by course.</summary>
+    private async Task<Dictionary<string, List<long>>> OwnChunksAsync(IReadOnlyCollection<string> keys, CancellationToken ct)
     {
         var rows = await db.ExtractedFacts.AsNoTracking()
             .Where(f => f.IsCurrent && f.Kind == GraphFact.Node && f.Type == "Course" && keys.Contains(f.FromKey) && f.ChunkId != null)
             .OrderBy(f => f.Id)
             .Select(f => new { f.FromKey, f.ChunkId })
             .ToListAsync(ct);
-        return [.. keys.SelectMany(k => rows.Where(r => r.FromKey == k).Select(r => r.ChunkId!.Value).Take(2)).Distinct()];
+        return rows.GroupBy(r => r.FromKey, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Select(r => r.ChunkId!.Value).Distinct().ToList(), StringComparer.Ordinal);
     }
 
     private async Task<List<HybridHit>> ChunksAsync(List<long> ids, CancellationToken ct)
@@ -286,6 +316,11 @@ public sealed partial class GraphRetriever(ScraperDbContext db, GraphQueries gra
             {
                 details.Add("may be taken at the same time");
             }
+        }
+
+        if (edge.Type == LinkEdges.Type)
+        {
+            details.Add("the first course's page links the second; the link alone does not say why");
         }
 
         var suffix = details.Count == 0 ? string.Empty : $" ({string.Join("; ", details)})";

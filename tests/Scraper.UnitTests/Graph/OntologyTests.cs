@@ -10,11 +10,12 @@ public sealed class OntologyTests
     public void The_embedded_ontology_has_the_types_of_graph_ontology_md()
     {
         Assert.Equal(["BreadthCategory", "Course", "Department", "Institution", "Topic"], _ontology.NodeTypes.Order(StringComparer.Ordinal));
-        Assert.Equal(8, _ontology.EdgeTypes.Count);
+        Assert.Equal(9, _ontology.EdgeTypes.Count); // LINKS_TO (M15) is the ninth
         Assert.Equal(82, _ontology.Topics.Count);
         Assert.Equal(["prerequisite", "corequisite", "recommended"], _ontology.EdgeTypes["REQUIRES"].Properties["kind"].Enum);
         Assert.True(_ontology.EdgeTypes["EXCLUDES"].Symmetric);
         Assert.False(_ontology.EdgeTypes["COUNTS_FOR"].Llm);
+        Assert.False(_ontology.EdgeTypes["LINKS_TO"].Llm);
         Assert.Equal("csu", _ontology.InstitutionForSite("csu-catalog")!.Key);
         Assert.Null(_ontology.InstitutionForSite("testsite-catalog"));
     }

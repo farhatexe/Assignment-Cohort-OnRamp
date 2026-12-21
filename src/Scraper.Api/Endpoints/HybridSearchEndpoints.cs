@@ -34,7 +34,7 @@ public static class HybridSearchEndpoints
     }
 
     private static async Task<IResult> GraphAsync(
-        GraphRetriever retriever, IConfiguration config, CancellationToken ct, string? q = null, string? site = null, int limit = 8)
+        GraphRetriever retriever, IConfiguration config, CancellationToken ct, string? q = null, string? site = null, int limit = 8, bool links = true)
     {
         if (DatabaseSetup.GetProvider(config) != DatabaseProvider.PostgreSql)
         {
@@ -46,7 +46,8 @@ public static class HybridSearchEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["q"] = [$"q: 1-500 characters; limit: 1-{AskEndpoints.MaxTopK}."] });
         }
 
-        return Results.Ok(await retriever.RetrieveAsync(q.Trim(), string.IsNullOrWhiteSpace(site) ? null : site, limit, ct));
+        // links=false leaves out the link edges (bonus C+), to measure what they add.
+        return Results.Ok(await retriever.RetrieveAsync(q.Trim(), string.IsNullOrWhiteSpace(site) ? null : site, limit, links, ct));
     }
 
     private static async Task<IResult> SearchAsync(

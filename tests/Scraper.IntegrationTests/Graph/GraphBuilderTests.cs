@@ -97,6 +97,36 @@ public sealed class GraphBuilderTests(PostgresFixture fixture)
         Assert.All(facts, f => Assert.Equal((version, true), (f.DocumentVersion, f.IsCurrent))); // only the new version's evidence
     }
 
+    [Fact]
+    public async Task A_course_page_that_links_another_course_gives_a_links_to_edge_from_the_link_table()
+    {
+        var (other, _) = await IndexingHelpers.SaveAsync(fixture, Site, $"{_url}-201", $"""
+            <h1>Links ({_s})</h1>
+            <p>{_s} 201 Data Structures Credits: 3 (3-0-0)</p>
+            <p>Course Description: Lists and trees.Prerequisite: None.Term Offered: Spring.</p>
+            """);
+        var (page, _) = await IndexingHelpers.SaveAsync(fixture, Site, _url, $"""
+            <h1>Links ({_s})</h1>
+            <p>{_s} 445 Machine Learning Credits: 4 (3-2-0)</p>
+            <p>Course Description: Patterns.Prerequisite: <a href="{_url}-201">{_s} 201</a>.Terms Offered: Fall. <a href="/home">Home</a></p>
+            """);
+        foreach (var id in new[] { other, page })
+        {
+            await IndexingHelpers.IndexAsync(fixture, Site, id, new CountingEmbedding());
+            await ExtractAsync(id, new ScriptedChat(_ => """{"requires":[],"excludes":[],"crossListed":[],"replaces":[],"topics":[]}"""));
+        }
+
+        await BuildAsync(force: true);
+
+        await using var db = fixture.CreateContext();
+        var edge = await db.GraphEdges.SingleAsync(e => e.Type == LinkEdges.Type && e.FromKey == $"csu:{_s} 445");
+        Assert.Equal($"csu:{_s} 201", edge.ToKey);
+        var evidence = await db.GraphEvidence.SingleAsync(v => v.EdgeId == edge.Id);
+        Assert.Equal((LinkEdges.Source, _url, $"{_s} 201"), (evidence.Source, evidence.Url, evidence.Span));
+        Assert.NotNull(evidence.ChunkId); // the linking course's own chunk
+        Assert.False(await db.GraphEdges.AnyAsync(e => e.Type == LinkEdges.Type && e.FromKey == $"csu:{_s} 201"));
+    }
+
     /// <summary>A CSU page: 101; 201 requires 101; 445 requires 201 (and, in the old version, the stub course).</summary>
     private async Task<Guid> SaveAsync(bool withOldPrerequisite)
     {

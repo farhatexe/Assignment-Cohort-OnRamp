@@ -5,6 +5,7 @@
 
     # The same for GraphRAG: GET /search/graph (graph retrieval, no model call)
     python eval/run_eval.py run --mode graph --retrieval-only
+    python eval/run_eval.py run --mode graph --retrieval-only --no-links   # without the link edges (bonus C+)
 
     # Everything: /ask answers (Claude Opus), graded by an LLM judge (Claude Opus). Costs money.
     python eval/run_eval.py run --setting small
@@ -95,8 +96,8 @@ class Api:
         query = urllib.parse.urlencode({"q": question, "setting": setting, "limit": limit})
         return self._call("GET", "/search/hybrid?" + query)
 
-    def graph(self, question, limit=8):
-        query = urllib.parse.urlencode({"q": question, "limit": limit})
+    def graph(self, question, limit=8, links=True):
+        query = urllib.parse.urlencode({"q": question, "limit": limit, "links": str(links).lower()})
         return self._call("GET", "/search/graph?" + query)
 
     def ask(self, question, setting, mode="rag"):
@@ -246,7 +247,10 @@ def compare(a_dir, b_dir):
         path = Path(path)
         meta = json.loads((path / "summary.json").read_text(encoding="utf-8"))["meta"]
         rows = [json.loads(line) for line in (path / "raw.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
-        name = "GraphRAG" if meta.get("mode") == "graph" else f"RAG ({meta['setting']})"
+        if meta.get("mode") == "graph":
+            name = "GraphRAG" if meta.get("links", True) else "GraphRAG without links"
+        else:
+            name = f"RAG ({meta['setting']})"
         return name, meta, {r["id"]: r for r in rows}, summarize(rows)
 
     (a_name, a_meta, a_rows, a_sum), (b_name, b_meta, b_rows, b_sum) = load(a_dir), load(b_dir)
@@ -289,17 +293,20 @@ def run(args):
     questions = json.loads((ROOT / "eval" / "questions.json").read_text(encoding="utf-8"))["questions"]
     password = os.environ.get("SCRAPER_PASSWORD") or sys.exit("Set SCRAPER_PASSWORD (and SCRAPER_USER, default viewer).")
     api = Api(os.environ.get("SCRAPER_API", "http://127.0.0.1:8081"), os.environ.get("SCRAPER_USER", "viewer"), password)
-    judge = None if args.retrieval_only else Judge()
     graph = args.mode == "graph"
+    if not args.links and not (graph and args.retrieval_only):
+        sys.exit("--no-links measures graph retrieval only: use it with --mode graph --retrieval-only")
+    judge = None if args.retrieval_only else Judge()
     setting = "small" if graph else args.setting
-    out = ROOT / "eval" / "results" / ("graph" if graph else setting)
+    folder = ("graph" + ("" if args.links else "-nolinks")) if graph else setting
+    out = ROOT / "eval" / "results" / folder
     out.mkdir(parents=True, exist_ok=True)
     started = datetime.now(timezone.utc)
 
     rows = []
     for q in questions:
         if graph:
-            status, found = api.graph(q["question"])
+            status, found = api.graph(q["question"], links=args.links)
             items = found.get("chunks", []) if status == 200 else []
         else:
             status, found = api.hybrid(q["question"], setting)
@@ -329,7 +336,7 @@ def run(args):
 
     summary = summarize(rows)
     meta = {
-        "mode": args.mode, "setting": setting, "retrievalOnly": args.retrieval_only,
+        "mode": args.mode, "setting": setting, "links": args.links if graph else None, "retrievalOnly": args.retrieval_only,
         "startedAt": started.isoformat(timespec="seconds"), "finishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip(),
         "judgeModel": JUDGE_MODEL if judge else None, "judgeCostUsd": round(judge.cost, 4) if judge else 0.0,
@@ -355,6 +362,8 @@ def main(argv=None):
     run_parser.add_argument("--setting", default="small", help="chunking setting: small or large")
     run_parser.add_argument("--retrieval-only", action="store_true", help="Recall@5 only: no /ask, no judge, no cost")
     run_parser.add_argument("--mode", default="rag", choices=["rag", "graph"], help="rag (hybrid search) or graph (GraphRAG)")
+    run_parser.add_argument("--no-links", dest="links", action="store_false",
+                            help="graph mode without the link edges (bonus C+); results in eval/results/graph-nolinks/")
     compare_parser = commands.add_parser("compare", help="two result folders side by side, per category")
     compare_parser.add_argument("a")
     compare_parser.add_argument("b")

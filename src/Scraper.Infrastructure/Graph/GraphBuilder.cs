@@ -36,7 +36,8 @@ public sealed class GraphBuilder(ScraperDbContext db, IModels models, ILogger<Gr
         var model = Model;
         var facts = Current(model);
         // Changes when a fact is added or retired, or when its provenance moves to new chunks.
-        var watermark = $"{await facts.MaxAsync(f => (long?)f.Id, ct) ?? 0}:{await facts.CountAsync(ct)}:{await facts.SumAsync(f => f.ChunkId ?? 0, ct)}";
+        var watermark = $"{await facts.MaxAsync(f => (long?)f.Id, ct) ?? 0}:{await facts.CountAsync(ct)}:{await facts.SumAsync(f => f.ChunkId ?? 0, ct)}"
+            + $":{await db.Links.MaxAsync(l => (long?)l.Id, ct) ?? 0}"; // and when a crawl stores new links (link edges, M15)
         var last = await db.GraphBuilds.AsNoTracking().Where(b => b.FinishedAt != null && b.Error == null)
             .OrderByDescending(b => b.Id).FirstOrDefaultAsync(ct);
         if (!force && last is not null && last.Watermark == watermark && last.Model == model)
@@ -86,6 +87,7 @@ public sealed class GraphBuilder(ScraperDbContext db, IModels models, ILogger<Gr
             var facts = rows.Select(f => new ResolverFact(
                 f.Id, f.Kind, f.Type, f.FromKey, f.ToKey, Properties(f.PropertiesJson), f.Span, f.Source, f.Url, f.ChunkId)).ToList();
             var graph = EntityResolver.Resolve(facts, Ontology.Default);
+            var linkEdges = LinkEdges.Add(graph, facts, await LinksAsync(ct));
 
             await using (var tx = await connection.BeginTransactionAsync(ct))
             {
@@ -111,8 +113,8 @@ public sealed class GraphBuilder(ScraperDbContext db, IModels models, ILogger<Gr
                 logger.LogInformation("Graph build {Build}: {Problem}", build.Id, problem);
             }
 
-            logger.LogInformation("Graph build {Build}: {Facts} facts ({Model}) -> {Nodes} nodes, {Edges} edges, {Merges} merges, {Problems} problems in {Seconds:0.0}s",
-                build.Id, build.Facts, model, build.Nodes, build.Edges, build.Merges, build.Problems, (build.FinishedAt - build.StartedAt).Value.TotalSeconds);
+            logger.LogInformation("Graph build {Build}: {Facts} facts ({Model}) -> {Nodes} nodes, {Edges} edges ({Links} from links), {Merges} merges, {Problems} problems in {Seconds:0.0}s",
+                build.Id, build.Facts, model, build.Nodes, build.Edges, linkEdges, build.Merges, build.Problems, (build.FinishedAt - build.StartedAt).Value.TotalSeconds);
             return new GraphBuildResult("Built", build.Id, build.Facts, build.Nodes, build.Edges, build.Merges, build.Problems);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -122,6 +124,23 @@ public sealed class GraphBuilder(ScraperDbContext db, IModels models, ILogger<Gr
             await db.SaveChangesAsync(CancellationToken.None);
             throw;
         }
+    }
+
+    /// <summary>
+    /// The links on the current versions of the catalogs' pages whose text has a digit (a course
+    /// code may be one; "Home" and "Fees" are not). <see cref="LinkEdges"/> decides which become edges.
+    /// </summary>
+    private async Task<List<PageLink>> LinksAsync(CancellationToken ct)
+    {
+        var sites = Ontology.Default.Institutions.Values.Select(i => i.Site).ToArray();
+        return await db.Database.SqlQueryRaw<PageLink>(
+            """
+            SELECT l."Id", d."Url" AS "SourceUrl", l."TargetUrl", l."Text", l."Ordinal"
+            FROM "Links" l
+            JOIN "DocumentVersions" v ON v."Id" = l."DocumentVersionId"
+            JOIN "Documents" d ON d."Id" = v."DocumentId" AND d."Version" = v."Version" AND NOT d."IsRemoved"
+            WHERE d."SiteKey" = ANY(@sites) AND l."Text" ~ '[0-9]' AND length(l."Text") <= 40
+            """, new NpgsqlParameter("sites", sites)).ToListAsync(ct);
     }
 
     /// <summary>Writes the resolved graph with binary COPY (tens of thousands of rows in well under a second).</summary>

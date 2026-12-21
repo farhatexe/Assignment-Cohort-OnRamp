@@ -151,6 +151,21 @@
       "to": "BreadthCategory",
       "llm": false,
       "properties": {}
+    },
+    "LINKS_TO": {
+      "from": "Course",
+      "to": "Course",
+      "llm": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The link text (a course code)."
+        },
+        "ordinal": {
+          "type": "integer",
+          "description": "The link's position on the page: requirements come before exclusions."
+        }
+      }
     }
   },
   "topics": [

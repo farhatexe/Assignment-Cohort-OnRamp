@@ -29,7 +29,7 @@ not crawled: Toronto pages mention 708 codes, but only 443 pages were crawled. S
 becomes a node with `crawled: false` and just its code, so the first step of a chain is kept.
 When its page is indexed later, the same key fills in the rest.
 
-## Edge types (8)
+## Edge types (9)
 
 | Type | From → To | Properties | Meaning | Source |
 |---|---|---|---|---|
@@ -41,6 +41,11 @@ When its page is indexed later, the same key fills in the rest.
 | `IN_DEPARTMENT` | Course → Department | – | | Rules (code prefix, selector field) |
 | `PART_OF` | Department → Institution | – | | Rules |
 | `COUNTS_FOR` | Course → BreadthCategory | – | Satisfies a Toronto breadth requirement | Rules |
+| `LINKS_TO` | Course → Course | `text`, `ordinal` | The course's page links the other course (bonus, M15) | Phase 1 link table |
+
+`LINKS_TO` comes from Phase 1's link table, not from the text: a Toronto course page links every
+course its requirements and exclusions name. It says only that the page points at the course, not
+why. See [docs/phase2/link-edges.md](../docs/phase2/link-edges.md).
 
 `EXCLUDES` and `CROSS_LISTED_AS` are symmetric: each is stored once, in the direction the page
 states it, and traversal follows it both ways.
@@ -116,7 +121,7 @@ against the list: "Mathematics Linear Algebra" gives `Mathematics` and `Linear A
 
 An extracted item is rejected, and logged with the reason, when:
 
-- its type is not one of the 8 edge types, or its end types do not match the table;
+- its type is not one of the edge types the model states (`LINKS_TO` comes from links only), or its end types do not match the table;
 - a property is not declared for that type, or its value is outside the declared values;
 - a course code does not match its institution's pattern;
 - a topic is not in the closed list;
