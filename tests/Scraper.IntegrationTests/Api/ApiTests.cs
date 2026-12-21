@@ -339,6 +339,40 @@ public sealed class ApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task The_graph_is_built_searched_and_walked()
+    {
+        var url = $"https://catalog.colostate.edu/api-graph/{Guid.NewGuid():N}";
+        var subject = new string([.. Guid.NewGuid().ToString("N").Where(char.IsLetter).Take(4).Select(char.ToUpperInvariant)]);
+        var result = await SaveAsync(url, $"<h1>Graph ({subject})</h1><p>{subject} 101 Basics Credits: 3 (3-0-0)</p><p>Course Description: Basics.Prerequisite: None.</p>", site: "csu-catalog");
+        await api.WithScopeAsync(sp => sp.GetRequiredService<Scraper.Infrastructure.Indexing.DocumentIndexer>()
+            .IndexAsync(new Scraper.Core.Indexing.IndexJob(result.DocumentId!.Value, result.Version, Guid.Empty, "csu-catalog", url), default));
+        await api.WithScopeAsync(sp => sp.GetRequiredService<Scraper.Infrastructure.Graph.GraphExtractor>()
+            .ExtractAsync(new Scraper.Core.Graph.ExtractJob(result.DocumentId!.Value, result.Version, Guid.Empty, "csu-catalog", url), default));
+        var admin = await api.ClientAsync("admin");
+        var viewer = await api.ClientAsync("viewer");
+
+        var built = await admin.PostAsync("/graph/build?force=true", null);
+        var status = await viewer.GetFromJsonAsync<GraphStatusResponse>("/graph/status", Json);
+        var found = await viewer.GetFromJsonAsync<GraphSearchResponse>($"/graph/nodes?q={subject}101", Json);
+        var around = await viewer.GetFromJsonAsync<Scraper.Infrastructure.Graph.Subgraph>(
+            $"/graph/nodes/{Uri.EscapeDataString($"csu:{subject} 101")}/neighbors?depth=2", Json);
+
+        Assert.Equal(HttpStatusCode.OK, built.StatusCode);
+        Assert.Equal("Built", (await built.Content.ReadFromJsonAsync<Scraper.Infrastructure.Graph.GraphBuildResult>(Json))!.Outcome);
+        Assert.True(status!.Nodes["Course"] >= 1);
+        Assert.Null(status.LastBuild!.Error);
+        Assert.Equal($"csu:{subject} 101", found!.Nodes[0].Key);
+        Assert.Equal(["Course", "Department", "Institution"], around!.Nodes.Select(n => n.Type));
+        Assert.Contains(around.Edges, e => e.Type == "IN_DEPARTMENT" && e.Evidence.Single().Url == url);
+        Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/graph/merges?sample=20")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await viewer.GetAsync("/graph/nodes/csu%3ANOPE%20000/neighbors")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await viewer.GetAsync($"/graph/nodes/csu/neighbors?depth=9&types=LIKES&direction=up")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await viewer.GetAsync("/graph/nodes?q=")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsync("/graph/build", null)).StatusCode);
+    }
+
+    [Fact]
     public async Task Rebuild_with_force_queues_documents_that_are_already_indexed()
     {
         var site = "f" + Guid.NewGuid().ToString("N")[..8];

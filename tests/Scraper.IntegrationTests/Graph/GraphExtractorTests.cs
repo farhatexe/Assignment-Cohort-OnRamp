@@ -177,7 +177,7 @@ public sealed class GraphExtractorTests(PostgresFixture fixture)
         $$"""{"requires":[{{requires}}],"excludes":[],"crossListed":[],"replaces":[],"topics":[]}""";
 
     /// <summary>A model that answers from a script and counts its calls.</summary>
-    private sealed class ScriptedChat(Func<string, string> answer) : IChatModel
+    internal sealed class ScriptedChat(Func<string, string> answer) : IChatModel
     {
         public const string Name = "scripted-model";
 

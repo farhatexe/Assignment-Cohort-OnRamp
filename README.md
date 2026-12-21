@@ -32,7 +32,8 @@ why both: [docs/phase2/vector-vs-graph-rag.md](docs/phase2/vector-vs-graph-rag.m
 evaluation questions: [docs/phase2/evaluation.md](docs/phase2/evaluation.md) ·
 graph ontology: [graph/ontology.md](graph/ontology.md) ·
 graph extraction: [docs/phase2/extraction.md](docs/phase2/extraction.md) ·
-entity resolution: [docs/phase2/entity-resolution.md](docs/phase2/entity-resolution.md).
+entity resolution: [docs/phase2/entity-resolution.md](docs/phase2/entity-resolution.md) ·
+graph tables and traversal: [docs/phase2/graph.md](docs/phase2/graph.md).
 
 ---
 
@@ -230,6 +231,9 @@ To use the API: `POST /auth/token` with `{"userName":"admin","password":"..."}` 
 | `POST /graph/extract?site=&model=&sample=` | admin | Phase 2: queue graph extraction (paid model calls; off unless `EXTRACTION_ENABLED=true`) |
 | `GET /graph/extract/status` · `GET /graph/extract/compare?a=&b=` | admin | Extraction progress and cost; two models compared on the same records |
 | `GET /graph/extractions?course=&model=` | viewer | Extracted facts with provenance and rejected items |
+| `GET /graph/status` · `POST /graph/build` | viewer · admin | The knowledge graph: last build and counts; rebuild now (no model call) |
+| `GET /graph/nodes?q=` · `GET /graph/nodes/{id}/neighbors?depth=` | viewer | Find nodes by code or name; a node's neighborhood with source pages (`WITH RECURSIVE`) |
+| `GET /graph/merges?sample=20` | viewer | Entity-resolution merges and the hand-check sample |
 
 ## 7. Tests
 

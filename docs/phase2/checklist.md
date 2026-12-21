@@ -138,9 +138,9 @@ string" gap does not apply.
 | C5 | Provenance for every node and edge: chunk, document version, source URL, supporting text | Done (M9: `ExtractedFacts`) |
 | C6 | Entity resolution: normalized names, identity rules, aliases kept | Done (M10: `EntityResolver`, [entity-resolution.md](entity-resolution.md)) |
 | C7 | 20 merges hand-checked; number correct reported | Done on the structural facts (M10: 19/20, the wrong one fixed, then 20/20); re-run after the paid extraction |
-| C8 | Plain PostgreSQL tables: nodes, edges, aliases, evidence | To do |
-| C9 | Traversal with `WITH RECURSIVE` | To do |
-| C10 | Updates: new version removes old evidence, re-extracts, deletes edges no page supports | To do |
+| C8 | Plain PostgreSQL tables: nodes, edges, aliases, evidence | Done (M11: [graph.md](graph.md)) |
+| C9 | Traversal with `WITH RECURSIVE` | Done (M11: `GraphQueries`) |
+| C10 | Updates: new version removes old evidence, re-extracts, deletes edges no page supports | Done (M11: the graph is rebuilt from current facts; tested) |
 | C11 | Graph retrieval: find the question's entities, traverse at least 2 hops, give the LLM facts + their chunks | To do |
 | C12 | Answers cite source URLs; the API returns the subgraph it used | To do |
 | C13 | Part B run in both modes (hybrid RAG, GraphRAG), compared per category; explain if GraphRAG does not win multi-hop | To do |
@@ -152,7 +152,7 @@ string" gap does not apply.
 |---|---|---|
 | U1 | `GET /search/hybrid?q=` with scores | Done (M5) |
 | U2 | `POST /ask` with `mode` = `rag` or `graph`: answer with citations (URL and snippet) | Doing: `rag` done (M6), `graph` in M12 |
-| U3 | `GET /graph/nodes/{id}/neighbors?depth=` | To do |
+| U3 | `GET /graph/nodes/{id}/neighbors?depth=` | Done (M11, with `types`, `direction`, evidence) |
 | U4 | Same authentication as Phase 1; all endpoints in Swagger | To do |
 | U5 | Ask page: question box, answer with numbered citations that open the source page; RAG / GraphRAG toggle | To do |
 | U6 | Graph view: search a node, see its neighborhood (Cytoscape.js); clicking an edge shows its source URLs | To do |

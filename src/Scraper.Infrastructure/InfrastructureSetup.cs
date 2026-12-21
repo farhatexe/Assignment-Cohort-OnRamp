@@ -65,6 +65,8 @@ public static class InfrastructureSetup
         services.AddScoped<Retrieval.HybridSearch>();
         services.AddScoped<Answering.AnswerService>();
         services.AddScoped<Graph.GraphExtractor>();
+        services.AddScoped<Graph.GraphBuilder>();
+        services.AddScoped<Graph.GraphQueries>();
 
         services.AddHttpClient(RobotsCache.HttpClientName, ConfigureClient)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All });

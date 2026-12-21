@@ -40,6 +40,18 @@ public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbCo
 
     public DbSet<ExtractedFact> ExtractedFacts => Set<ExtractedFact>();
 
+    public DbSet<GraphNode> GraphNodes => Set<GraphNode>();
+
+    public DbSet<GraphAlias> GraphAliases => Set<GraphAlias>();
+
+    public DbSet<GraphEdge> GraphEdges => Set<GraphEdge>();
+
+    public DbSet<GraphEvidence> GraphEvidence => Set<GraphEvidence>();
+
+    public DbSet<GraphMergeRecord> GraphMerges => Set<GraphMergeRecord>();
+
+    public DbSet<GraphBuild> GraphBuilds => Set<GraphBuild>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // PostgreSQL stores JSON as jsonb (queryable, and Phase 2 can index it). SQL Server uses nvarchar(max).
@@ -157,6 +169,12 @@ public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbCo
             modelBuilder.Ignore<DocumentIndex>();
             modelBuilder.Ignore<GraphExtraction>();
             modelBuilder.Ignore<ExtractedFact>();
+            modelBuilder.Ignore<GraphNode>();
+            modelBuilder.Ignore<GraphAlias>();
+            modelBuilder.Ignore<GraphEdge>();
+            modelBuilder.Ignore<GraphEvidence>();
+            modelBuilder.Ignore<GraphMergeRecord>();
+            modelBuilder.Ignore<GraphBuild>();
         }
     }
 
@@ -239,6 +257,65 @@ public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbCo
             e.HasIndex(x => new { x.Type, x.FromKey }).HasFilter("\"IsCurrent\"");
             e.HasIndex(x => x.ToKey).HasFilter("\"IsCurrent\"");
             e.HasIndex(x => new { x.DocumentId, x.IsCurrent });
+        });
+
+        // The graph (M11): plain tables, traversed with WITH RECURSIVE (no graph database).
+        modelBuilder.Entity<GraphNode>(e =>
+        {
+            e.HasKey(x => x.Key);
+            e.Property(x => x.Key).HasMaxLength(200);
+            e.Property(x => x.Type).HasMaxLength(40);
+            e.Property(x => x.Institution).HasMaxLength(10);
+            e.Property(x => x.Name).HasMaxLength(500);
+            e.Property(x => x.PropertiesJson).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.Type, x.Institution });
+        });
+
+        modelBuilder.Entity<GraphAlias>(e =>
+        {
+            e.Property(x => x.NodeKey).HasMaxLength(200);
+            e.Property(x => x.Alias).HasMaxLength(500);
+            e.Property(x => x.Normalized).HasMaxLength(500);
+            e.HasOne<GraphNode>().WithMany().HasForeignKey(x => x.NodeKey).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.Normalized);
+            e.HasIndex(x => new { x.NodeKey, x.Normalized }).IsUnique();
+        });
+
+        modelBuilder.Entity<GraphEdge>(e =>
+        {
+            e.Property(x => x.Type).HasMaxLength(40);
+            e.Property(x => x.FromKey).HasMaxLength(200);
+            e.Property(x => x.ToKey).HasMaxLength(200);
+            e.Property(x => x.PropertiesJson).HasColumnType("jsonb");
+            e.HasOne<GraphNode>().WithMany().HasForeignKey(x => x.FromKey).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<GraphNode>().WithMany().HasForeignKey(x => x.ToKey).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.FromKey, x.Type });
+            e.HasIndex(x => new { x.ToKey, x.Type });
+        });
+
+        modelBuilder.Entity<GraphEvidence>(e =>
+        {
+            e.Property(x => x.Url).HasMaxLength(2048);
+            e.Property(x => x.Source).HasMaxLength(100);
+            e.HasOne<GraphEdge>().WithMany().HasForeignKey(x => x.EdgeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.EdgeId);
+        });
+
+        modelBuilder.Entity<GraphMergeRecord>(e =>
+        {
+            e.Property(x => x.NodeKey).HasMaxLength(200);
+            e.Property(x => x.Rule).HasMaxLength(100);
+            e.Property(x => x.FormsJson).HasColumnType("jsonb");
+            e.Property(x => x.PagesJson).HasColumnType("jsonb");
+            e.Property(x => x.SpansJson).HasColumnType("jsonb");
+            e.HasIndex(x => x.Rule);
+        });
+
+        modelBuilder.Entity<GraphBuild>(e =>
+        {
+            e.Property(x => x.Watermark).HasMaxLength(100);
+            e.Property(x => x.Model).HasMaxLength(100);
+            e.Property(x => x.Error).HasMaxLength(2000);
         });
     }
 

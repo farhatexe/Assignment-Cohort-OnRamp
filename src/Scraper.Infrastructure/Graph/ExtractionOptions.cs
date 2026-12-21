@@ -30,4 +30,10 @@ public sealed class ExtractionOptions
 
     /// <summary>Output budget per record. A record's facts fit easily; a truncated answer is stored as Invalid.</summary>
     public int MaxTokens { get; set; } = 4096;
+
+    /// <summary>
+    /// How often the workers check whether the current facts changed and rebuild the graph tables (M11).
+    /// This runs whenever the database is PostgreSQL, extraction on or off: it makes no model call. 0 turns it off.
+    /// </summary>
+    public int GraphBuildSeconds { get; set; } = 60;
 }

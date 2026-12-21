@@ -156,3 +156,19 @@ public sealed record ModelSide(string Model, int Records, int Invalid, int Rejec
 public sealed record ModelCost(int Calls, decimal Usd);
 
 public sealed record CompareCourse(string Course, IReadOnlyList<string> Both, IReadOnlyList<string> OnlyA, IReadOnlyList<string> OnlyB);
+
+/// <summary>The knowledge graph (M11). <c>Model</c>: whose facts the graph uses besides the rules; <c>Stubs</c>: courses named but not crawled.</summary>
+public sealed record GraphStatusResponse(
+    string Model, GraphBuildInfo? LastBuild, IReadOnlyDictionary<string, int> Nodes, int Stubs,
+    IReadOnlyDictionary<string, int> Edges, int Evidence, IReadOnlyDictionary<string, int> Merges);
+
+public sealed record GraphBuildInfo(
+    long Id, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, string Model, int Facts, int Nodes, int Edges, int Merges, int Problems, string? Error);
+
+/// <summary>Merges of entity resolution; <c>Total</c> counts all merges (of the rule, when filtered).</summary>
+public sealed record GraphMergesResponse(int Total, IReadOnlyList<GraphMergeItem> Items);
+
+/// <summary>One merge: the forms it joined, how many pages (the first five), and supporting text.</summary>
+public sealed record GraphMergeItem(string Node, string Rule, IReadOnlyList<string> Forms, int PageCount, IReadOnlyList<string> Pages, IReadOnlyList<string> Spans);
+
+public sealed record GraphSearchResponse(int Count, IReadOnlyList<Scraper.Infrastructure.Graph.GraphNodeView> Nodes);

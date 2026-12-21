@@ -468,6 +468,119 @@ public class ExtractedFact
     public DateTimeOffset CreatedAt { get; set; }
 }
 
+/// <summary>
+/// A node of the knowledge graph (M11), rebuilt from the current facts by <c>GraphBuilder</c>.
+/// <see cref="Key"/> is the identity key of graph/ontology.md ("csu:CS 445", "uoft:CSC", "linear algebra").
+/// </summary>
+public class GraphNode
+{
+    public required string Key { get; set; }
+
+    public required string Type { get; set; }
+
+    /// <summary>"csu", "uoft" or "mit"; null for topics.</summary>
+    public string? Institution { get; set; }
+
+    public required string Name { get; set; }
+
+    public required string PropertiesJson { get; set; }
+
+    /// <summary>False for a stub: a course named by other pages whose own page was not crawled.</summary>
+    public bool Crawled { get; set; }
+
+    /// <summary>Pages that state the node or point at it.</summary>
+    public int Pages { get; set; }
+}
+
+/// <summary>A name a node can be asked by; <see cref="Normalized"/> is lower case with single spaces.</summary>
+public class GraphAlias
+{
+    public long Id { get; set; }
+
+    public required string NodeKey { get; set; }
+
+    public required string Alias { get; set; }
+
+    public required string Normalized { get; set; }
+}
+
+/// <summary>An edge of the knowledge graph. Every edge has at least one piece of evidence: no page, no edge.</summary>
+public class GraphEdge
+{
+    public long Id { get; set; }
+
+    public required string Type { get; set; }
+
+    public required string FromKey { get; set; }
+
+    public required string ToKey { get; set; }
+
+    public required string PropertiesJson { get; set; }
+}
+
+/// <summary>Why an edge exists: the fact, its page version, chunk and supporting text.</summary>
+public class GraphEvidence
+{
+    public long Id { get; set; }
+
+    public long EdgeId { get; set; }
+
+    public long FactId { get; set; }
+
+    public required string Url { get; set; }
+
+    public long? ChunkId { get; set; }
+
+    public string? Span { get; set; }
+
+    /// <summary>"rules" or the extraction model.</summary>
+    public required string Source { get; set; }
+}
+
+/// <summary>A node made from more than one page, with the rule that joined them (the merge check reads these).</summary>
+public class GraphMergeRecord
+{
+    public long Id { get; set; }
+
+    public required string NodeKey { get; set; }
+
+    public required string Rule { get; set; }
+
+    public required string FormsJson { get; set; }
+
+    public required string PagesJson { get; set; }
+
+    public required string SpansJson { get; set; }
+}
+
+/// <summary>One rebuild of the graph tables, with the facts it was built from.</summary>
+public class GraphBuild
+{
+    public long Id { get; set; }
+
+    public DateTimeOffset StartedAt { get; set; }
+
+    public DateTimeOffset? FinishedAt { get; set; }
+
+    /// <summary>The largest current fact id and the number of current facts: a build is needed when either changes.</summary>
+    public required string Watermark { get; set; }
+
+    /// <summary>Whose facts the graph uses besides the rules: the configured extraction model.</summary>
+    public required string Model { get; set; }
+
+    public int Facts { get; set; }
+
+    public int Nodes { get; set; }
+
+    public int Edges { get; set; }
+
+    public int Merges { get; set; }
+
+    public int Problems { get; set; }
+
+    public string? Error { get; set; }
+}
+
 public class AppUser
 {
     public int Id { get; set; }

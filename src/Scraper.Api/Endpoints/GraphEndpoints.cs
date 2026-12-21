@@ -17,6 +17,9 @@ namespace Scraper.Api.Endpoints;
 /// Phase 2 graph extraction (M9): queue it, follow it, read what it found, and compare two models on
 /// the same records (the 50-record test of decision D1). PostgreSQL only. The API only queues jobs:
 /// every model call runs on the workers.
+///
+/// The graph (M11): its build status, a rebuild (database work only, no model call), the merges of
+/// entity resolution, node search, and a node's neighborhood walked with WITH RECURSIVE.
 /// </summary>
 public static class GraphEndpoints
 {
@@ -49,6 +52,149 @@ public static class GraphEndpoints
             .Produces<ExtractCompareResponse>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status501NotImplemented);
+
+        group.MapGet("/status", GraphStatusAsync).RequireAuthorization(Policies.Viewer)
+            .WithSummary("The graph: last build, nodes and edges per type, merges per rule")
+            .Produces<GraphStatusResponse>()
+            .ProducesProblem(StatusCodes.Status501NotImplemented);
+
+        group.MapPost("/build", BuildAsync).RequireAuthorization(Policies.Admin)
+            .WithSummary("Rebuild the graph tables from the current facts now (the workers also do it when facts change). force=true rebuilds even if nothing changed")
+            .Produces<GraphBuildResult>()
+            .ProducesProblem(StatusCodes.Status501NotImplemented);
+
+        group.MapGet("/merges", MergesAsync).RequireAuthorization(Policies.Viewer)
+            .WithSummary("Entity-resolution merges with the rule that made each; sample=20 gives the fixed hand-check sample")
+            .Produces<GraphMergesResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status501NotImplemented);
+
+        group.MapGet("/nodes", SearchAsync).RequireAuthorization(Policies.Viewer)
+            .WithSummary("Find nodes by code, name or alias (exact matches first)")
+            .Produces<GraphSearchResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status501NotImplemented);
+
+        group.MapGet("/nodes/{id}/neighbors", NeighborsAsync).RequireAuthorization(Policies.Viewer)
+            .WithSummary("A node's neighborhood to the given depth (1-4), with every edge's source pages. types=REQUIRES,EXCLUDES limits the edges followed; direction=out|in|both")
+            .Produces<Subgraph>()
+            .ProducesValidationProblem()
+            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status501NotImplemented);
+    }
+
+    private static async Task<IResult> GraphStatusAsync(ScraperDbContext db, IConfiguration config, GraphBuilder builder, CancellationToken ct)
+    {
+        if (DatabaseSetup.GetProvider(config) != DatabaseProvider.PostgreSql)
+        {
+            return Phase2.NeedsPostgreSql();
+        }
+
+        var last = await db.GraphBuilds.AsNoTracking().OrderByDescending(b => b.Id).FirstOrDefaultAsync(ct);
+        var nodes = await db.GraphNodes.AsNoTracking().GroupBy(n => n.Type).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+        var stubs = await db.GraphNodes.CountAsync(n => !n.Crawled, ct);
+        var edges = await db.GraphEdges.AsNoTracking().GroupBy(e => e.Type).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+        var merges = await db.GraphMerges.AsNoTracking().GroupBy(m => m.Rule).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+        return Results.Ok(new GraphStatusResponse(
+            builder.Model,
+            last is null ? null : new GraphBuildInfo(last.Id, last.StartedAt, last.FinishedAt, last.Model, last.Facts, last.Nodes, last.Edges, last.Merges, last.Problems, last.Error),
+            nodes.OrderBy(n => n.Key, StringComparer.Ordinal).ToDictionary(n => n.Key, n => n.Count, StringComparer.Ordinal),
+            stubs,
+            edges.OrderBy(e => e.Key, StringComparer.Ordinal).ToDictionary(e => e.Key, e => e.Count, StringComparer.Ordinal),
+            await db.GraphEvidence.CountAsync(ct),
+            merges.OrderBy(m => m.Key, StringComparer.Ordinal).ToDictionary(m => m.Key, m => m.Count, StringComparer.Ordinal)));
+    }
+
+    private static async Task<IResult> BuildAsync(IConfiguration config, GraphBuilder builder, CancellationToken ct, bool force = false)
+    {
+        if (DatabaseSetup.GetProvider(config) != DatabaseProvider.PostgreSql)
+        {
+            return Phase2.NeedsPostgreSql();
+        }
+
+        return Results.Ok(await builder.BuildAsync(force, ct));
+    }
+
+    private static async Task<IResult> MergesAsync(
+        ScraperDbContext db, IConfiguration config, CancellationToken ct, string? rule = null, int? sample = null, int limit = 50)
+    {
+        if (DatabaseSetup.GetProvider(config) != DatabaseProvider.PostgreSql)
+        {
+            return Phase2.NeedsPostgreSql();
+        }
+
+        if (sample is < 1 or > 100 || limit is < 1 or > 500)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["sample"] = ["sample: 1 to 100; limit: 1 to 500."] });
+        }
+
+        var query = db.GraphMerges.AsNoTracking();
+        query = rule is null ? query : query.Where(m => m.Rule == rule);
+        var rows = await (sample is null ? query.OrderBy(m => m.NodeKey).Take(limit) : query).ToListAsync(ct);
+        var merges = rows.Select(m => new Merge(
+            m.NodeKey, string.Empty, m.Rule,
+            JsonSerializer.Deserialize<List<string>>(m.FormsJson, Json) ?? [],
+            JsonSerializer.Deserialize<List<string>>(m.PagesJson, Json) ?? [],
+            JsonSerializer.Deserialize<List<string>>(m.SpansJson, Json) ?? []));
+        var picked = sample is null ? merges.ToList() : EntityResolver.SampleMerges(merges, sample.Value);
+        var items = picked.Select(m => new GraphMergeItem(m.Key, m.Rule, m.Forms, m.Pages.Count, [.. m.Pages.Take(5)], m.Spans)).ToList();
+        return Results.Ok(new GraphMergesResponse(await query.CountAsync(ct), items));
+    }
+
+    private static async Task<IResult> SearchAsync(IConfiguration config, GraphQueries graph, string q, CancellationToken ct, int limit = 20)
+    {
+        if (DatabaseSetup.GetProvider(config) != DatabaseProvider.PostgreSql)
+        {
+            return Phase2.NeedsPostgreSql();
+        }
+
+        if (string.IsNullOrWhiteSpace(q) || q.Length > 200 || limit is < 1 or > 100)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["q"] = ["q: 1 to 200 characters; limit: 1 to 100."] });
+        }
+
+        var nodes = await graph.FindAsync(q, limit, ct);
+        return Results.Ok(new GraphSearchResponse(nodes.Count, nodes));
+    }
+
+    private static async Task<IResult> NeighborsAsync(
+        IConfiguration config, GraphQueries graph, string id, CancellationToken ct,
+        int depth = 1, string? types = null, string direction = "both", int limit = 200)
+    {
+        if (DatabaseSetup.GetProvider(config) != DatabaseProvider.PostgreSql)
+        {
+            return Phase2.NeedsPostgreSql();
+        }
+
+        var typeList = (types ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var errors = new Dictionary<string, string[]>();
+        if (depth is < 1 or > GraphQueries.MaxDepth)
+        {
+            errors["depth"] = [$"Between 1 and {GraphQueries.MaxDepth}."];
+        }
+
+        if (typeList.FirstOrDefault(t => !Ontology.Default.EdgeTypes.ContainsKey(t)) is { } unknown)
+        {
+            errors["types"] = [$"'{unknown}' is not an edge type: {string.Join(", ", Ontology.Default.EdgeTypes.Keys)}."];
+        }
+
+        if (!GraphQueries.Directions.Contains(direction))
+        {
+            errors["direction"] = ["out, in or both."];
+        }
+
+        if (limit is < 1 or > GraphQueries.MaxNodes)
+        {
+            errors["limit"] = [$"Between 1 and {GraphQueries.MaxNodes}."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var subgraph = await graph.NeighborsAsync(id, depth, typeList, direction, limit, ct);
+        return subgraph is null ? Results.NotFound() : Results.Ok(subgraph);
     }
 
     private static async Task<IResult> QueueAsync(

@@ -77,9 +77,15 @@ public sealed class GraphResolution
     /// A fixed sample of merges for the hand check: the merge rules take turns, and within a rule the
     /// order is a hash of the key, so the sample is the same every time and is not the alphabet's start.
     /// </summary>
-    public IReadOnlyList<Merge> Sample(int size)
+    public IReadOnlyList<Merge> Sample(int size) => EntityResolver.SampleMerges(Merges, size);
+}
+
+public static partial class EntityResolver
+{
+    /// <summary>The fixed merge sample of <see cref="GraphResolution.Sample"/>, for merges read back from the database.</summary>
+    public static IReadOnlyList<Merge> SampleMerges(IEnumerable<Merge> merges, int size)
     {
-        var queues = Merges.GroupBy(m => m.Rule, StringComparer.Ordinal)
+        var queues = merges.GroupBy(m => m.Rule, StringComparer.Ordinal)
             .OrderBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => new Queue<Merge>(g.OrderBy(m => EntityResolver.StableHash(m.Key), StringComparer.Ordinal)))
             .ToList();
@@ -138,12 +144,12 @@ public static partial class EntityResolver
             AddEvidence(node, fact);
             foreach (var (name, value) in fact.Properties)
             {
-                if (value is null)
+                if (IsNull(value))
                 {
                     continue;
                 }
 
-                if (!node.Properties.TryGetValue(name, out var existing) || existing is null)
+                if (!node.Properties.TryGetValue(name, out var existing) || IsNull(existing))
                 {
                     node.Properties[name] = value;
                 }
@@ -410,6 +416,8 @@ public static partial class EntityResolver
         JsonElement { ValueKind: JsonValueKind.False } => false,
         _ => null,
     } : null;
+
+    private static bool IsNull(object? value) => value is null or JsonElement { ValueKind: JsonValueKind.Null };
 
     /// <summary>One text for equal values, whether they came from a database row (JSON) or from code.</summary>
     public static string Canonical(object? value) => value switch
