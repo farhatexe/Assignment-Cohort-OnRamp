@@ -26,13 +26,16 @@ Files: `eval/results/{small,large,graph}/`. The tables are
 [comparison.md](../../eval/results/comparison.md) and
 [comparison-large.md](../../eval/results/comparison-large.md).
 
-| Category | Questions | Recall@5 RAG small | Recall@5 RAG large | Recall@5 GraphRAG | Complete@5 RAG small | Complete@5 RAG large | Complete@5 GraphRAG |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| single fact | 10 | 100% | 90% | 100% | 100% | 90% | 100% |
-| multi-source | 6 | 100% | 100% | 100% | 17% | 17% | **100%** |
-| multi-hop | 8 | 100% | 88% | 100% | 62% | 50% | 62% |
-| listing | 2 | 100% | 100% | 100% | 100% | 100% | 100% |
-| **overall** | 26 answerable | 100% | 92% | 100% | 69% | 62% | **88%** |
+GraphRAG is shown twice: as M14 left it, and with M15's link edges and ranking
+([link-edges.md](link-edges.md)). The committed `eval/results/graph/` is the M15 run.
+
+| Category | Questions | Recall@5 RAG small | Recall@5 RAG large | Recall@5 GraphRAG | Complete@5 RAG small | Complete@5 RAG large | Complete@5 GraphRAG (M14) | Complete@5 GraphRAG (M15) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| single fact | 10 | 100% | 90% | 100% | 100% | 90% | 100% | 100% |
+| multi-source | 6 | 100% | 100% | 100% | 17% | 17% | **100%** | **100%** |
+| multi-hop | 8 | 100% | 88% | 100% | 62% | 50% | 62% | **100%** |
+| listing | 2 | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| **overall** | 26 answerable | 100% | 92% | 100% | 69% | 62% | 88% | **100%** |
 
 What the numbers say:
 
@@ -42,10 +45,12 @@ What the numbers say:
   Toronto. Hybrid search fills its top 5 with the stronger match, often five chunks of one CSU
   page, and finds both pages for only 1 of 6. The graph names both courses in the question and
   starts from both, so it finds both pages for all 6.
-- **Multi-hop questions** are tied at 62% so far. GraphRAG wins mh01 (both pages, through
-  `REPLACES` and the named courses) and loses mh05. The chains these questions follow
-  (`REQUIRES`, `EXCLUDES`) come from the model's extraction, which has not run: the graph now
-  holds only the facts the pages state in their structure.
+- **Multi-hop questions** were tied at 62% after M14. GraphRAG won mh01 (both pages, through
+  `REPLACES` and the named courses) and lost mh05. The chains these questions follow
+  (`REQUIRES`, `EXCLUDES`) come from the model's extraction, which has not run.
+- **M15** gives GraphRAG those steps without the model: Toronto pages link the courses their
+  requirements name ([link-edges.md](link-edges.md)). Multi-hop rises to 100%. On six new
+  questions the gain is smaller: 6 of 7 crawled pages, against 5 for RAG.
 
 ## Three failures examined
 
@@ -57,7 +62,11 @@ All three are multi-hop questions where GraphRAG did not find the second page.
 | **mh03** What is the corequisite of the 100-level course CSC236H1 assumes? | CSC236H1 → recommended preparation CSC165H1 | Started at CSC236H1 and at the department `CSC` (the word "CSC"). Without the requirement edge, it filled the chunks with the department's other courses | The "recommended preparation" edge is a model fact | Same. A bare department code in a question could also be given less weight than a course |
 | **mh05** What are the hours of the STA course CSC311H1 excludes? | CSC311H1 → excluded STA314H1 | Started at CSC311H1 and at department `STA`, and took STA courses one hop away, but not STA314H1 | The `EXCLUDES` edge is a model fact. RAG found STA314H1 because the question repeats its title words | Same |
 
-**Common cause:** each failure needs a relation that only the model reads. Until the paid run,
+**After M15:** all three are found. mh02 and mh03 through the link edges (STA261H1 → STA257H1,
+CSC236H1 → CSC165H1), mh05 through the new ranking (STA314H1's title shares the question's words);
+details in [link-edges.md](link-edges.md).
+
+**Common cause (M14):** each failure needs a relation that only the model reads. Until the paid run,
 GraphRAG is a graph of structure (departments, breadth categories, renumbering, MIT topics). It
 already beats RAG where the question names its entities. It cannot yet follow requirement chains.
 

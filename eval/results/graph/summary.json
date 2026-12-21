@@ -2,10 +2,11 @@
   "meta": {
     "mode": "graph",
     "setting": "small",
+    "links": true,
     "retrievalOnly": true,
-    "startedAt": "2026-12-21T20:20:20+00:00",
-    "finishedAt": "2026-12-21T20:20:21+00:00",
-    "commit": "931f69e",
+    "startedAt": "2026-12-21T20:39:03+00:00",
+    "finishedAt": "2026-12-21T20:39:05+00:00",
+    "commit": "abbd470",
     "judgeModel": null,
     "judgeCostUsd": 0.0
   },
@@ -35,7 +36,7 @@
     "multi_hop": {
       "questions": 8,
       "recallAt5": 1.0,
-      "completeAt5": 0.625,
+      "completeAt5": 1.0,
       "correct": null,
       "partiallyCorrect": null,
       "refusalRate": null,
@@ -69,7 +70,7 @@
   "overall": {
     "questions": 30,
     "recallAt5": 1.0,
-    "completeAt5": 0.885,
+    "completeAt5": 1.0,
     "correct": null,
     "partiallyCorrect": null,
     "refusalRate": null,

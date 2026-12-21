@@ -131,7 +131,7 @@ string" gap does not apply.
 
 | # | Requirement | Status |
 |---|---|---|
-| C1 | `graph/ontology.md` before coding: 4–8 node types, 5–10 edge types with allowed source/target, identity rules | Done (M8: 5 node types, 8 edge types, [ontology.md](../../graph/ontology.md); checked in CI) |
+| C1 | `graph/ontology.md` before coding: 4–8 node types, 5–10 edge types with allowed source/target, identity rules | Done (M8: 5 node types, 8 edge types, plus `LINKS_TO` in M15, [ontology.md](../../graph/ontology.md); checked in CI) |
 | C2 | The LLM may only use the ontology's types; no free-form relations | Done (M9: five fixed lists in a JSON schema, checked again by `ExtractionValidator`; [extraction.md](extraction.md)) |
 | C3 | Extraction per chunk as queued jobs; JSON validated; invalid output rejected and logged | Done (M9: `extract` queue; one call per course record, which is one chunk on CSU; rejected items logged and stored with reasons) |
 | C4 | Selector fields reused instead of asking the LLM | Done (M9: codes, titles, credits, terms, departments, breadth, MIT topics come from the page) |
@@ -144,7 +144,7 @@ string" gap does not apply.
 | C11 | Graph retrieval: find the question's entities, traverse at least 2 hops, give the LLM facts + their chunks | Done (M12: [graph-retrieval.md](graph-retrieval.md)) |
 | C12 | Answers cite source URLs; the API returns the subgraph it used | Done (M12: `graph` in the answer) |
 | C13 | Part B run in both modes (hybrid RAG, GraphRAG), compared per category; explain if GraphRAG does not win multi-hop | Doing (M14): retrieval in both modes done and explained ([rag-vs-graphrag.md](rag-vs-graphrag.md)); graded answers wait for the paid runs |
-| C+ | Bonus: Phase 1 link table as extra edges, effect on retrieval (4) | To do |
+| C+ | Bonus: Phase 1 link table as extra edges, effect on retrieval (4) | Done (M15): 1,780 `LINKS_TO` edges; graph Complete@5 multi-hop 75% → 100%; six new questions checked ([link-edges.md](link-edges.md)) |
 
 ### API and UI (10)
 
