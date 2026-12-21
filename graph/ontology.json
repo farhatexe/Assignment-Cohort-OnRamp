@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "description": "The fixed ontology of the course-catalog knowledge graph. graph/ontology.md explains every rule. Extraction may only emit these types; anything else is rejected.",
+  "institutions": {
+    "csu": {
+      "name": "Colorado State University",
+      "site": "csu-catalog",
+      "codePattern": "^[A-Z]{2,4} \\d{3}[A-Z0-9]{0,2}$",
+      "codeExample": "CS 320"
+    },
+    "uoft": {
+      "name": "University of Toronto",
+      "site": "uoft-artsci",
+      "codePattern": "^[A-Z]{3}[A-D0-9]\\d{2}[HY]\\d$",
+      "codeExample": "CSC311H1"
+    },
+    "mit": {
+      "name": "Massachusetts Institute of Technology",
+      "site": "mit-ocw",
+      "codePattern": "^[A-Z0-9]{1,4}\\.[A-Z0-9-]{1,8}$",
+      "codeExample": "18.06"
+    }
+  },
+  "nodeTypes": {
+    "Institution": {
+      "key": "{institution}",
+      "properties": {
+        "name": "string"
+      }
+    },
+    "Department": {
+      "key": "{institution}:{code or normalized name}",
+      "properties": {
+        "name": "string",
+        "code": "string?"
+      }
+    },
+    "Course": {
+      "key": "{institution}:{normalized code}, plus :{term} for MIT",
+      "properties": {
+        "code": "string",
+        "title": "string?",
+        "credits": "string?",
+        "hours": "string?",
+        "level": "string?",
+        "term": "string?",
+        "termsOffered": "string[]?",
+        "url": "string?",
+        "crawled": "boolean"
+      }
+    },
+    "Topic": {
+      "key": "{normalized name}",
+      "properties": {
+        "name": "string (one of topics)"
+      }
+    },
+    "BreadthCategory": {
+      "key": "uoft:{number}",
+      "properties": {
+        "name": "string",
+        "number": "integer"
+      }
+    }
+  },
+  "edgeTypes": {
+    "REQUIRES": {
+      "from": "Course",
+      "to": "Course",
+      "llm": true,
+      "properties": {
+        "kind": {
+          "enum": [
+            "prerequisite",
+            "corequisite",
+            "recommended"
+          ]
+        },
+        "group": {
+          "type": "integer",
+          "description": "Courses in the same group are alternatives (OR); different groups are all needed (AND)."
+        },
+        "minGrade": {
+          "type": "string?",
+          "description": "As written: C, B, 60%, ..."
+        },
+        "concurrent": {
+          "type": "boolean",
+          "description": "May be taken at the same time."
+        }
+      }
+    },
+    "EXCLUDES": {
+      "from": "Course",
+      "to": "Course",
+      "llm": true,
+      "symmetric": true,
+      "properties": {}
+    },
+    "CROSS_LISTED_AS": {
+      "from": "Course",
+      "to": "Course",
+      "llm": true,
+      "symmetric": true,
+      "properties": {}
+    },
+    "REPLACES": {
+      "from": "Course",
+      "to": "Course",
+      "llm": true,
+      "properties": {}
+    },
+    "COVERS": {
+      "from": "Course",
+      "to": "Topic",
+      "llm": true,
+      "properties": {}
+    },
+    "IN_DEPARTMENT": {
+      "from": "Course",
+      "to": "Department",
+      "llm": false,
+      "properties": {}
+    },
+    "PART_OF": {
+      "from": "Department",
+      "to": "Institution",
+      "llm": false,
+      "properties": {}
+    },
+    "COUNTS_FOR": {
+      "from": "Course",
+      "to": "BreadthCategory",
+      "llm": false,
+      "properties": {}
+    }
+  },
+  "topics": [
+    "Aerospace Engineering",
+    "Algebra and Number Theory",
+    "Algorithms and Data Structures",
+    "Anatomy and Physiology",
+    "Applied Mathematics",
+    "Architecture",
+    "Artificial Intelligence",
+    "Atmospheric Science",
+    "Atomic, Molecular, Optical Physics",
+    "Biological Engineering",
+    "Biology",
+    "Biomedicine",
+    "Biophysics",
+    "Business",
+    "Chemistry",
+    "Chinese",
+    "Classical Mechanics",
+    "Climate Studies",
+    "Communication",
+    "Computer Networks",
+    "Computer Science",
+    "Criticism",
+    "Developmental Biology",
+    "Earth Science",
+    "Econometrics",
+    "Economics",
+    "Electrical Engineering",
+    "Electromagnetism",
+    "Electronics",
+    "Engineering",
+    "Environmental Science",
+    "Ethics",
+    "Fluid Mechanics",
+    "Functional Genomics",
+    "Genetics",
+    "Geobiology",
+    "Geochemistry",
+    "Geology",
+    "Geophysics",
+    "Health Care Management",
+    "Health and Medicine",
+    "History",
+    "Humanities",
+    "Hydrodynamics",
+    "Information Technology",
+    "Innovation",
+    "Japanese",
+    "Language",
+    "Leadership",
+    "Linear Algebra",
+    "Linguistics",
+    "Literature",
+    "Management",
+    "Mathematics",
+    "Mechanical Engineering",
+    "Molecular Biology",
+    "Nonfiction Prose",
+    "Nuclear Physics",
+    "Ocean Engineering",
+    "Oceanography",
+    "Operations Management",
+    "Organizational Behavior",
+    "Phonology",
+    "Physics",
+    "Planetary Science",
+    "Political Science",
+    "Probability and Statistics",
+    "Project Management",
+    "Public Administration",
+    "Relativity",
+    "Science",
+    "Signal Processing",
+    "Social Science",
+    "Sociology",
+    "Software Design and Engineering",
+    "Systems Engineering",
+    "Systems Optimization",
+    "Telecommunications",
+    "Theoretical Physics",
+    "Thermodynamics",
+    "Topology and Geometry",
+    "Urban Studies"
+  ]
+}

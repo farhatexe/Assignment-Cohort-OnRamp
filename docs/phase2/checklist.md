@@ -131,7 +131,7 @@ string" gap does not apply.
 
 | # | Requirement | Status |
 |---|---|---|
-| C1 | `graph/ontology.md` before coding: 4–8 node types, 5–10 edge types with allowed source/target, identity rules | To do |
+| C1 | `graph/ontology.md` before coding: 4–8 node types, 5–10 edge types with allowed source/target, identity rules | Done (M8: 5 node types, 8 edge types, [ontology.md](../../graph/ontology.md); checked in CI) |
 | C2 | The LLM may only use the ontology's types; no free-form relations | To do |
 | C3 | Extraction per chunk as queued jobs; JSON validated; invalid output rejected and logged | To do |
 | C4 | Selector fields reused instead of asking the LLM | To do |

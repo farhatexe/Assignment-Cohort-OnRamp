@@ -29,7 +29,8 @@ citations to the source pages. A knowledge graph of courses and their prerequisi
 by an LLM, answers multi-hop questions; hybrid search (keywords + vectors) is the baseline it is
 compared with. Plan and checklist: [docs/phase2/checklist.md](docs/phase2/checklist.md) ·
 why both: [docs/phase2/vector-vs-graph-rag.md](docs/phase2/vector-vs-graph-rag.md) ·
-evaluation questions: [docs/phase2/evaluation.md](docs/phase2/evaluation.md).
+evaluation questions: [docs/phase2/evaluation.md](docs/phase2/evaluation.md) ·
+graph ontology: [graph/ontology.md](graph/ontology.md).
 
 ---
 
