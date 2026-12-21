@@ -365,6 +365,9 @@ public sealed class ApiTests(ApiFixture api)
         Assert.Equal(["Course", "Department", "Institution"], around!.Nodes.Select(n => n.Type));
         Assert.Contains(around.Edges, e => e.Type == "IN_DEPARTMENT" && e.Evidence.Single().Url == url);
         Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/graph/merges?sample=20")).StatusCode);
+        var retrieval = await viewer.GetFromJsonAsync<JsonElement>($"/search/graph?q={subject}%20101%20basics", Json);
+        Assert.Equal($"csu:{subject} 101", retrieval.GetProperty("seeds")[0].GetProperty("key").GetString());
+        Assert.Equal(url, retrieval.GetProperty("chunks")[0].GetProperty("url").GetString()); // its own record first
 
         Assert.Equal(HttpStatusCode.NotFound, (await viewer.GetAsync("/graph/nodes/csu%3ANOPE%20000/neighbors")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await viewer.GetAsync($"/graph/nodes/csu/neighbors?depth=9&types=LIKES&direction=up")).StatusCode);

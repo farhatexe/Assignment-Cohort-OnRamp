@@ -3,8 +3,15 @@
     # Recall@5 only: hybrid search, no model calls, no cost
     python eval/run_eval.py run --setting small --retrieval-only
 
+    # The same for GraphRAG: GET /search/graph (graph retrieval, no model call)
+    python eval/run_eval.py run --mode graph --retrieval-only
+
     # Everything: /ask answers (Claude Opus), graded by an LLM judge (Claude Opus). Costs money.
     python eval/run_eval.py run --setting small
+    python eval/run_eval.py run --mode graph
+
+    # RAG and GraphRAG side by side, per category, with the questions where they differ
+    python eval/run_eval.py compare eval/results/small eval/results/graph
 
     # Agreement between the judge and a human on 10 hand-checked answers
     python eval/run_eval.py agreement eval/results/small/hand_check.csv
@@ -13,12 +20,14 @@ Login: SCRAPER_USER (default viewer) and SCRAPER_PASSWORD. Judge: ANTHROPIC_API_
 `anthropic` package (pip install anthropic). The API is at SCRAPER_API (default http://127.0.0.1:8081).
 
 Per question it records:
-  - Recall@5: an expected URL is among the top 5 chunks of GET /search/hybrid (answerable questions).
+  - Recall@5: an expected URL is among the top 5 chunks the answer model would see: GET /search/hybrid
+    in mode rag, GET /search/graph in mode graph (answerable questions).
   - Answer correctness: the judge compares the /ask answer with the expected answer:
     correct, partially_correct or incorrect. A refusal of an answerable question is incorrect.
   - Refusal: an unanswerable question is right when /ask refuses ("answerable": false).
 
-Results go to eval/results/<setting>/: raw.jsonl (every request and response, so the numbers can
+Results go to eval/results/<setting>/ (mode rag) or eval/results/graph/ (mode graph; always the small
+chunks, which the graph's evidence points at): raw.jsonl (every request and response, so the numbers can
 be recomputed), summary.json, summary.md, and hand_check.csv (10 answers for a human to grade).
 """
 import argparse
@@ -86,8 +95,12 @@ class Api:
         query = urllib.parse.urlencode({"q": question, "setting": setting, "limit": limit})
         return self._call("GET", "/search/hybrid?" + query)
 
-    def ask(self, question, setting):
-        return self._call("POST", "/ask", {"question": question, "setting": setting})
+    def graph(self, question, limit=8):
+        query = urllib.parse.urlencode({"q": question, "limit": limit})
+        return self._call("GET", "/search/graph?" + query)
+
+    def ask(self, question, setting, mode="rag"):
+        return self._call("POST", "/ask", {"question": question, "setting": setting, "mode": mode})
 
 
 class Judge:
@@ -134,6 +147,14 @@ def recall_at_5(question, hybrid_items):
     return int(any(url in top for url in question["expectedUrls"]))
 
 
+def complete_at_5(question, hybrid_items):
+    """1 if every expected URL is among the top 5 chunks (all the pages a multi-hop answer needs), None for unanswerable."""
+    if not question["answerable"]:
+        return None
+    top = {item["url"] for item in hybrid_items[:5]}
+    return int(all(url in top for url in question["expectedUrls"]))
+
+
 def grade(question, ask_status, answer, judge):
     """The verdict for one answer: refusals and errors are decided here, the rest by the judge."""
     if ask_status != 200:
@@ -151,6 +172,7 @@ def summarize(rows):
     """Metrics per category and overall, from the raw rows (so they can be recomputed from raw.jsonl)."""
     def metrics(subset):
         recalls = [r["recallAt5"] for r in subset if r["recallAt5"] is not None]
+        complete = [r["completeAt5"] for r in subset if r.get("completeAt5") is not None]
         graded = [r for r in subset if r.get("judgement")]
         verdicts = [r["judgement"]["verdict"] for r in graded]
         unanswerable = [r for r in graded if not r["answerable"]]
@@ -158,6 +180,7 @@ def summarize(rows):
         return {
             "questions": len(subset),
             "recallAt5": round(sum(recalls) / len(recalls), 3) if recalls else None,
+            "completeAt5": round(sum(complete) / len(complete), 3) if complete else None,
             "correct": round(verdicts.count("correct") / len(verdicts), 3) if verdicts else None,
             "partiallyCorrect": round(verdicts.count("partially_correct") / len(verdicts), 3) if verdicts else None,
             "refusalRate": round(sum(1 for r in unanswerable if r["refused"]) / len(unanswerable), 3) if unanswerable else None,
@@ -177,18 +200,20 @@ def markdown(summary, meta):
         return f"{value * 100:.0f}%" if percent else str(value)
 
     lines = [
-        f"# Evaluation: setting `{meta['setting']}`" + (" (retrieval only)" if meta["retrievalOnly"] else ""),
+        (f"# Evaluation: GraphRAG (mode `graph`)" if meta.get("mode") == "graph" else f"# Evaluation: setting `{meta['setting']}`")
+        + (" (retrieval only)" if meta["retrievalOnly"] else ""),
         "",
         f"Run {meta['finishedAt']} on commit `{meta['commit']}`. Judge: {meta['judgeModel'] or 'not run'}, "
         f"cost ${meta['judgeCostUsd']:.2f} (answer costs are in the ModelCalls table).",
         "",
-        "| Category | Questions | Recall@5 | Correct | Partly correct | Refusal rate | Errors | Vector degraded |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Category | Questions | Recall@5 | Complete@5 | Correct | Partly correct | Refusal rate | Errors | Vector degraded |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, m in [*summary["byCategory"].items(), ("**overall**", summary["overall"])]:
-        lines.append(f"| {name} | {m['questions']} | {cell(m['recallAt5'])} | {cell(m['correct'])} | {cell(m['partiallyCorrect'])} | "
+        lines.append(f"| {name} | {m['questions']} | {cell(m['recallAt5'])} | {cell(m['completeAt5'])} | {cell(m['correct'])} | {cell(m['partiallyCorrect'])} | "
                      f"{cell(m['refusalRate'])} | {m['errors']} | {m['vectorDegraded']} |")
-    lines += ["", "Recall@5 counts answerable questions only; the refusal rate counts unanswerable ones. "
+    lines += ["", "Recall@5: an expected page is among the top 5 chunks; Complete@5: every expected page is (what a multi-source or "
+              "multi-hop answer needs). Both count answerable questions only; the refusal rate counts unanswerable ones. "
               "\"Vector degraded\": questions where hybrid search fell back to keyword-only (the embedding server was busy)."]
     return "\n".join(lines) + "\n"
 
@@ -215,29 +240,85 @@ def agreement(path):
             "disagreements": [r["id"] for r in rows if r["human_verdict"].strip() != r["judge_verdict"]]}
 
 
+def compare(a_dir, b_dir):
+    """Two runs side by side (for example RAG and GraphRAG): metrics per category and the questions where they differ."""
+    def load(path):
+        path = Path(path)
+        meta = json.loads((path / "summary.json").read_text(encoding="utf-8"))["meta"]
+        rows = [json.loads(line) for line in (path / "raw.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+        name = "GraphRAG" if meta.get("mode") == "graph" else f"RAG ({meta['setting']})"
+        return name, meta, {r["id"]: r for r in rows}, summarize(rows)
+
+    (a_name, a_meta, a_rows, a_sum), (b_name, b_meta, b_rows, b_sum) = load(a_dir), load(b_dir)
+
+    def cell(value):
+        return "-" if value is None else f"{value * 100:.0f}%"
+
+    lines = [f"# {a_name} vs {b_name}", "",
+             f"Runs: `{a_dir}` ({a_meta['finishedAt']}, commit `{a_meta['commit']}`) and `{b_dir}` ({b_meta['finishedAt']}, commit `{b_meta['commit']}`)."
+             + (" Retrieval only: no answers were graded." if a_meta["retrievalOnly"] or b_meta["retrievalOnly"] else ""), "",
+             f"| Category | Questions | Recall@5 {a_name} | Recall@5 {b_name} | Complete@5 {a_name} | Complete@5 {b_name} | Correct {a_name} | Correct {b_name} | Refusal rate {a_name} | Refusal rate {b_name} |",
+             "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for category in [*CATEGORIES, "overall"]:
+        a = a_sum["overall"] if category == "overall" else a_sum["byCategory"][category]
+        b = b_sum["overall"] if category == "overall" else b_sum["byCategory"][category]
+        label = "**overall**" if category == "overall" else category
+        lines.append(f"| {label} | {a['questions']} | {cell(a['recallAt5'])} | {cell(b['recallAt5'])} | {cell(a['completeAt5'])} | {cell(b['completeAt5'])} | {cell(a['correct'])} | {cell(b['correct'])} | "
+                     f"{cell(a['refusalRate'])} | {cell(b['refusalRate'])} |")
+
+    def verdict(row):
+        return (row.get("judgement") or {}).get("verdict")
+
+    def key(row):
+        return row["recallAt5"], row.get("completeAt5"), verdict(row)
+
+    differ = [i for i in a_rows if i in b_rows and key(a_rows[i]) != key(b_rows[i])]
+    lines += ["", "## Questions where they differ", "",
+              f"| Question | Category | Recall@5 {a_name} | Recall@5 {b_name} | Complete@5 {a_name} | Complete@5 {b_name} | Verdict {a_name} | Verdict {b_name} |",
+              "|---|---|---:|---:|---:|---:|---|---|"]
+    for i in differ:
+        a, b = a_rows[i], b_rows[i]
+        lines.append(f"| {i} | {a['category']} | {a['recallAt5']} | {b['recallAt5']} | {a.get('completeAt5')} | {b.get('completeAt5')} | "
+                     f"{verdict(a) or '-'} | {verdict(b) or '-'} |")
+    if not differ:
+        lines.append("| (none) | | | | | | | |")
+    return "\n".join(lines) + "\n"
+
+
 def run(args):
     questions = json.loads((ROOT / "eval" / "questions.json").read_text(encoding="utf-8"))["questions"]
     password = os.environ.get("SCRAPER_PASSWORD") or sys.exit("Set SCRAPER_PASSWORD (and SCRAPER_USER, default viewer).")
     api = Api(os.environ.get("SCRAPER_API", "http://127.0.0.1:8081"), os.environ.get("SCRAPER_USER", "viewer"), password)
     judge = None if args.retrieval_only else Judge()
-    out = ROOT / "eval" / "results" / args.setting
+    graph = args.mode == "graph"
+    setting = "small" if graph else args.setting
+    out = ROOT / "eval" / "results" / ("graph" if graph else setting)
     out.mkdir(parents=True, exist_ok=True)
     started = datetime.now(timezone.utc)
 
     rows = []
     for q in questions:
-        status, hybrid = api.hybrid(q["question"], args.setting)
-        items = hybrid.get("items", []) if status == 200 else []
+        if graph:
+            status, found = api.graph(q["question"])
+            items = found.get("chunks", []) if status == 200 else []
+        else:
+            status, found = api.hybrid(q["question"], setting)
+            items = found.get("items", []) if status == 200 else []
         row = {
             "id": q["id"], "category": q["category"], "question": q["question"], "answerable": q["answerable"],
             "expectedAnswer": q["expectedAnswer"], "expectedUrls": q["expectedUrls"],
-            "hybridStatus": status, "hybridWarnings": hybrid.get("warnings", []) if status == 200 else [],
+            "hybridStatus": status, "hybridWarnings": [] if graph or status != 200 else found.get("warnings", []),
             "top5": [{"url": i["url"], "score": i["score"], "keywordRank": i["keywordRank"], "vectorRank": i["vectorRank"]} for i in items[:5]],
             "recallAt5": recall_at_5(q, items),
+            "completeAt5": complete_at_5(q, items),
         }
+        if graph and status == 200:
+            row["graph"] = {"seeds": [{"key": s["key"], "how": s["how"], "matched": s["matched"]} for s in found["seeds"]],
+                            "nodes": len(found["nodes"]), "edges": len(found["edges"]), "facts": len(found["facts"]),
+                            "warnings": found["warnings"]}
         if judge:
             started_ask = time.monotonic()
-            ask_status, answer = api.ask(q["question"], args.setting)
+            ask_status, answer = api.ask(q["question"], setting, args.mode)
             row.update({"askStatus": ask_status, "askSeconds": round(time.monotonic() - started_ask, 1),
                         "answer": answer if ask_status == 200 else None, "askError": None if ask_status == 200 else answer,
                         "refused": ask_status == 200 and not answer["answerable"]})
@@ -248,7 +329,7 @@ def run(args):
 
     summary = summarize(rows)
     meta = {
-        "setting": args.setting, "retrievalOnly": args.retrieval_only,
+        "mode": args.mode, "setting": setting, "retrievalOnly": args.retrieval_only,
         "startedAt": started.isoformat(timespec="seconds"), "finishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip(),
         "judgeModel": JUDGE_MODEL if judge else None, "judgeCostUsd": round(judge.cost, 4) if judge else 0.0,
@@ -273,11 +354,21 @@ def main(argv=None):
     run_parser = commands.add_parser("run", help="send the questions through the API")
     run_parser.add_argument("--setting", default="small", help="chunking setting: small or large")
     run_parser.add_argument("--retrieval-only", action="store_true", help="Recall@5 only: no /ask, no judge, no cost")
+    run_parser.add_argument("--mode", default="rag", choices=["rag", "graph"], help="rag (hybrid search) or graph (GraphRAG)")
+    compare_parser = commands.add_parser("compare", help="two result folders side by side, per category")
+    compare_parser.add_argument("a")
+    compare_parser.add_argument("b")
+    compare_parser.add_argument("--out", help="also write the table to this markdown file")
     agree_parser = commands.add_parser("agreement", help="judge vs human agreement on a filled-in hand_check.csv")
     agree_parser.add_argument("csv")
     args = parser.parse_args(argv)
     if args.command == "run":
         run(args)
+    elif args.command == "compare":
+        table = compare(args.a, args.b)
+        print(table)
+        if args.out:
+            Path(args.out).write_text(table, encoding="utf-8")
     else:
         print(json.dumps(agreement(args.csv), indent=2))
 

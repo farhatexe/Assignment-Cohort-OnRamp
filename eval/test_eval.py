@@ -67,6 +67,12 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(1, run_eval.recall_at_5(self.QUESTION, items[-1:] + items))
         self.assertIsNone(run_eval.recall_at_5(self.UNANSWERABLE, items))
 
+    def test_complete_at_5_needs_every_expected_page(self):
+        question = {"answerable": True, "expectedUrls": ["https://a/1", "https://a/2"]}
+        self.assertEqual(0, run_eval.complete_at_5(question, [{"url": "https://a/1"}, {"url": "https://a/3"}]))
+        self.assertEqual(1, run_eval.complete_at_5(question, [{"url": "https://a/2"}, {"url": "https://a/1"}]))
+        self.assertIsNone(run_eval.complete_at_5(self.UNANSWERABLE, []))
+
     def test_refusals_and_errors_are_graded_without_the_judge(self):
         judge = run_eval.Judge(FakeClient())
         refused = {"answerable": False, "text": "The sources do not say."}
@@ -110,7 +116,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual((0.667, 0.333, 0.333, 1, 1), (sf["recallAt5"], sf["correct"], sf["partiallyCorrect"], sf["falseRefusals"], sf["vectorDegraded"]))
         self.assertEqual((None, 0.5), (un["recallAt5"], un["refusalRate"]))
         self.assertEqual(5, s["overall"]["questions"])
-        self.assertIn("| single_fact | 3 | 67% | 33% | 33% | - | 0 | 1 |",
+        self.assertIn("| single_fact | 3 | 67% | - | 33% | 33% | - | 0 | 1 |",
                       run_eval.markdown(s, {"setting": "small", "retrievalOnly": False, "finishedAt": "t", "commit": "c", "judgeModel": "m", "judgeCostUsd": 0.1}))
 
     def test_agreement_on_the_hand_checked_answers(self):
@@ -122,6 +128,28 @@ class RunnerTests(unittest.TestCase):
                 writer.writerows([["a", "", "", "", "correct", "correct"], ["b", "", "", "", "correct", "incorrect"], ["c", "", "", "", "incorrect", ""]])
 
             self.assertEqual({"checked": 2, "agree": 1, "agreement": 0.5, "disagreements": ["b"]}, run_eval.agreement(path))
+
+
+    def test_compare_puts_two_runs_side_by_side_and_lists_the_questions_that_differ(self):
+        def write(folder, mode, rows):
+            folder.mkdir()
+            meta = {"mode": mode, "setting": "small", "retrievalOnly": True, "finishedAt": "t", "commit": "c"}
+            (folder / "summary.json").write_text(json.dumps({"meta": meta}), encoding="utf-8")
+            (folder / "raw.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+
+        def row(i, cat, recall):
+            return {"id": i, "category": cat, "answerable": True, "recallAt5": recall, "completeAt5": recall, "hybridWarnings": []}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            write(Path(tmp) / "rag", "rag", [row("mh01", "multi_hop", 0), row("sf01", "single_fact", 1)])
+            write(Path(tmp) / "graph", "graph", [row("mh01", "multi_hop", 1), row("sf01", "single_fact", 1)])
+
+            table = run_eval.compare(Path(tmp) / "rag", Path(tmp) / "graph")
+
+        self.assertIn("# RAG (small) vs GraphRAG", table)
+        self.assertIn("| multi_hop | 1 | 0% | 100% | 0% | 100% |", table)
+        self.assertIn("| mh01 | multi_hop | 0 | 1 | 0 | 1 |", table)
+        self.assertNotIn("| sf01 |", table)
 
 
 if __name__ == "__main__":

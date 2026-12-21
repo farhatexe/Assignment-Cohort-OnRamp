@@ -23,6 +23,30 @@ public static class HybridSearchEndpoints
             .Produces<HybridSearchResponse>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status501NotImplemented);
+
+        app.MapGet("/search/graph", GraphAsync)
+            .RequireAuthorization(Policies.Viewer)
+            .WithTags("Search")
+            .WithSummary("Graph retrieval without an answer (no model call): the entities found, the subgraph walked and the chunks /ask would show in mode graph, in order")
+            .Produces<GraphRetrieval>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status501NotImplemented);
+    }
+
+    private static async Task<IResult> GraphAsync(
+        GraphRetriever retriever, IConfiguration config, CancellationToken ct, string? q = null, string? site = null, int limit = 8)
+    {
+        if (DatabaseSetup.GetProvider(config) != DatabaseProvider.PostgreSql)
+        {
+            return Phase2.NeedsPostgreSql();
+        }
+
+        if (string.IsNullOrWhiteSpace(q) || q.Length > 500 || limit is < 1 or > AskEndpoints.MaxTopK)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["q"] = [$"q: 1-500 characters; limit: 1-{AskEndpoints.MaxTopK}."] });
+        }
+
+        return Results.Ok(await retriever.RetrieveAsync(q.Trim(), string.IsNullOrWhiteSpace(site) ? null : site, limit, ct));
     }
 
     private static async Task<IResult> SearchAsync(
