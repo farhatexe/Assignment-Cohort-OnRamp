@@ -1,0 +1,286 @@
+"""Part B evaluation runner: sends every question in eval/questions.json through the API.
+
+    # Recall@5 only: hybrid search, no model calls, no cost
+    python eval/run_eval.py run --setting small --retrieval-only
+
+    # Everything: /ask answers (Claude Opus), graded by an LLM judge (Claude Opus). Costs money.
+    python eval/run_eval.py run --setting small
+
+    # Agreement between the judge and a human on 10 hand-checked answers
+    python eval/run_eval.py agreement eval/results/small/hand_check.csv
+
+Login: SCRAPER_USER (default viewer) and SCRAPER_PASSWORD. Judge: ANTHROPIC_API_KEY and the
+`anthropic` package (pip install anthropic). The API is at SCRAPER_API (default http://127.0.0.1:8081).
+
+Per question it records:
+  - Recall@5: an expected URL is among the top 5 chunks of GET /search/hybrid (answerable questions).
+  - Answer correctness: the judge compares the /ask answer with the expected answer:
+    correct, partially_correct or incorrect. A refusal of an answerable question is incorrect.
+  - Refusal: an unanswerable question is right when /ask refuses ("answerable": false).
+
+Results go to eval/results/<setting>/: raw.jsonl (every request and response, so the numbers can
+be recomputed), summary.json, summary.md, and hand_check.csv (10 answers for a human to grade).
+"""
+import argparse
+import csv
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CATEGORIES = ["single_fact", "multi_source", "multi_hop", "listing", "unanswerable"]
+JUDGE_MODEL = "claude-opus-5-5"  # decision D1: Opus for answers and the judge
+JUDGE_PRICE = {"input": 4.0, "output": 20.0}  # USD per million tokens
+VERDICTS = ["correct", "partially_correct", "incorrect"]
+# Ten answers a human grades to measure agreement with the judge: every category that the judge grades.
+HAND_CHECK_IDS = ["sf01", "sf04", "sf08", "ms01", "ms04", "mh01", "mh05", "mh07", "ls01", "ls02"]
+
+JUDGE_SYSTEM = """You grade answers to questions about university course catalogs.
+
+You get a question, the expected answer (checked by hand against the source pages), and the system's answer. Decide whether the system's answer gives the facts in the expected answer:
+- "correct": every fact the expected answer needs is there and nothing it says contradicts it. Different wording, extra correct detail, and citation markers such as [1] are fine.
+- "partially_correct": some of the needed facts are right, but some are missing, or one is wrong.
+- "incorrect": the main fact is missing or wrong, or the answer says the sources do not contain it.
+
+Judge only against the expected answer, not your own knowledge. Give a one-sentence reason."""
+
+JUDGE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "verdict": {"type": "string", "enum": VERDICTS},
+        "reason": {"type": "string"},
+    },
+    "required": ["verdict", "reason"],
+    "additionalProperties": False,
+}
+
+
+class Api:
+    """The scraper API, logged in once. The password is read from the environment and never printed."""
+
+    def __init__(self, base, user, password):
+        self.base = base.rstrip("/")
+        self.token = self._call("POST", "/auth/token", {"userName": user, "password": password})[1]["accessToken"]
+
+    def _call(self, method, path, body=None):
+        headers = {"Content-Type": "application/json"}
+        if getattr(self, "token", None):
+            headers["Authorization"] = "Bearer " + self.token
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=300) as response:
+                return response.status, json.loads(response.read() or b"null")
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read() or b"null")
+
+    def hybrid(self, question, setting, limit=5):
+        query = urllib.parse.urlencode({"q": question, "setting": setting, "limit": limit})
+        return self._call("GET", "/search/hybrid?" + query)
+
+    def ask(self, question, setting):
+        return self._call("POST", "/ask", {"question": question, "setting": setting})
+
+
+class Judge:
+    """The LLM judge: Claude Opus with structured output (one JSON verdict per answer)."""
+
+    def __init__(self, client=None):
+        if client is None:
+            import anthropic  # only needed when answers are graded
+
+            client = anthropic.Anthropic()
+        self.client = client
+        self.input_tokens = 0
+        self.output_tokens = 0
+
+    def grade(self, question, expected, answer):
+        response = self.client.beta.messages.create(
+            model=JUDGE_MODEL,
+            max_tokens=2000,
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            system=JUDGE_SYSTEM,
+            messages=[{"role": "user", "content": f"Question: {question}\n\nExpected answer: {expected}\n\nSystem's answer: {answer}"}],
+            output_config={"effort": "high", "format": {"type": "json_schema", "schema": JUDGE_SCHEMA}},
+        )
+        self.input_tokens += response.usage.input_tokens
+        self.output_tokens += response.usage.output_tokens
+        if response.stop_reason == "refusal":
+            return {"verdict": "incorrect", "reason": "The judge declined to grade this answer.", "judgeModel": response.model}
+        text = next(b.text for b in response.content if b.type == "text")
+        result = json.loads(text)
+        result["judgeModel"] = response.model
+        return result
+
+    @property
+    def cost(self):
+        return (self.input_tokens * JUDGE_PRICE["input"] + self.output_tokens * JUDGE_PRICE["output"]) / 1_000_000
+
+
+def recall_at_5(question, hybrid_items):
+    """1 if an expected URL is among the top 5 retrieved chunks, 0 if not, None for unanswerable questions."""
+    if not question["answerable"]:
+        return None
+    top = [item["url"] for item in hybrid_items[:5]]
+    return int(any(url in top for url in question["expectedUrls"]))
+
+
+def grade(question, ask_status, answer, judge):
+    """The verdict for one answer: refusals and errors are decided here, the rest by the judge."""
+    if ask_status != 200:
+        return {"verdict": "error", "reason": f"/ask returned {ask_status}"}
+    refused = not answer["answerable"]
+    if not question["answerable"]:
+        return {"verdict": "correct" if refused else "incorrect",
+                "reason": "Refused, as expected." if refused else "Answered a question the sources cannot answer."}
+    if refused:
+        return {"verdict": "incorrect", "reason": "Refused a question the sources answer."}
+    return judge.grade(question["question"], question["expectedAnswer"], answer["text"])
+
+
+def summarize(rows):
+    """Metrics per category and overall, from the raw rows (so they can be recomputed from raw.jsonl)."""
+    def metrics(subset):
+        recalls = [r["recallAt5"] for r in subset if r["recallAt5"] is not None]
+        graded = [r for r in subset if r.get("judgement")]
+        verdicts = [r["judgement"]["verdict"] for r in graded]
+        unanswerable = [r for r in graded if not r["answerable"]]
+        answerable = [r for r in graded if r["answerable"]]
+        return {
+            "questions": len(subset),
+            "recallAt5": round(sum(recalls) / len(recalls), 3) if recalls else None,
+            "correct": round(verdicts.count("correct") / len(verdicts), 3) if verdicts else None,
+            "partiallyCorrect": round(verdicts.count("partially_correct") / len(verdicts), 3) if verdicts else None,
+            "refusalRate": round(sum(1 for r in unanswerable if r["refused"]) / len(unanswerable), 3) if unanswerable else None,
+            "falseRefusals": sum(1 for r in answerable if r["refused"]) if answerable else None,
+            "errors": verdicts.count("error"),
+            "vectorDegraded": sum(1 for r in subset if r["hybridWarnings"]),
+        }
+
+    by_category = {c: metrics([r for r in rows if r["category"] == c]) for c in CATEGORIES}
+    return {"byCategory": by_category, "overall": metrics(rows)}
+
+
+def markdown(summary, meta):
+    def cell(value, percent=True):
+        if value is None:
+            return "-"
+        return f"{value * 100:.0f}%" if percent else str(value)
+
+    lines = [
+        f"# Evaluation: setting `{meta['setting']}`" + (" (retrieval only)" if meta["retrievalOnly"] else ""),
+        "",
+        f"Run {meta['finishedAt']} on commit `{meta['commit']}`. Judge: {meta['judgeModel'] or 'not run'}, "
+        f"cost ${meta['judgeCostUsd']:.2f} (answer costs are in the ModelCalls table).",
+        "",
+        "| Category | Questions | Recall@5 | Correct | Partly correct | Refusal rate | Errors | Vector degraded |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for name, m in [*summary["byCategory"].items(), ("**overall**", summary["overall"])]:
+        lines.append(f"| {name} | {m['questions']} | {cell(m['recallAt5'])} | {cell(m['correct'])} | {cell(m['partiallyCorrect'])} | "
+                     f"{cell(m['refusalRate'])} | {m['errors']} | {m['vectorDegraded']} |")
+    lines += ["", "Recall@5 counts answerable questions only; the refusal rate counts unanswerable ones. "
+              "\"Vector degraded\": questions where hybrid search fell back to keyword-only (the embedding server was busy)."]
+    return "\n".join(lines) + "\n"
+
+
+def write_hand_check(rows, path):
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["id", "question", "expected_answer", "system_answer", "judge_verdict", "human_verdict"])
+        for row in rows:
+            if row["id"] in HAND_CHECK_IDS and row.get("judgement"):
+                writer.writerow([row["id"], row["question"], row["expectedAnswer"], (row["answer"] or {}).get("text", ""),
+                                 row["judgement"]["verdict"], ""])
+
+
+def agreement(path):
+    """Share of hand-checked answers where the human's verdict equals the judge's."""
+    with open(path, encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["human_verdict"].strip()]
+    bad = [r["id"] for r in rows if r["human_verdict"].strip() not in VERDICTS]
+    if bad:
+        raise SystemExit(f"human_verdict must be one of {VERDICTS}: {bad}")
+    agree = sum(1 for r in rows if r["human_verdict"].strip() == r["judge_verdict"])
+    return {"checked": len(rows), "agree": agree, "agreement": round(agree / len(rows), 3) if rows else None,
+            "disagreements": [r["id"] for r in rows if r["human_verdict"].strip() != r["judge_verdict"]]}
+
+
+def run(args):
+    questions = json.loads((ROOT / "eval" / "questions.json").read_text(encoding="utf-8"))["questions"]
+    password = os.environ.get("SCRAPER_PASSWORD") or sys.exit("Set SCRAPER_PASSWORD (and SCRAPER_USER, default viewer).")
+    api = Api(os.environ.get("SCRAPER_API", "http://127.0.0.1:8081"), os.environ.get("SCRAPER_USER", "viewer"), password)
+    judge = None if args.retrieval_only else Judge()
+    out = ROOT / "eval" / "results" / args.setting
+    out.mkdir(parents=True, exist_ok=True)
+    started = datetime.now(timezone.utc)
+
+    rows = []
+    for q in questions:
+        status, hybrid = api.hybrid(q["question"], args.setting)
+        items = hybrid.get("items", []) if status == 200 else []
+        row = {
+            "id": q["id"], "category": q["category"], "question": q["question"], "answerable": q["answerable"],
+            "expectedAnswer": q["expectedAnswer"], "expectedUrls": q["expectedUrls"],
+            "hybridStatus": status, "hybridWarnings": hybrid.get("warnings", []) if status == 200 else [],
+            "top5": [{"url": i["url"], "score": i["score"], "keywordRank": i["keywordRank"], "vectorRank": i["vectorRank"]} for i in items[:5]],
+            "recallAt5": recall_at_5(q, items),
+        }
+        if judge:
+            started_ask = time.monotonic()
+            ask_status, answer = api.ask(q["question"], args.setting)
+            row.update({"askStatus": ask_status, "askSeconds": round(time.monotonic() - started_ask, 1),
+                        "answer": answer if ask_status == 200 else None, "askError": None if ask_status == 200 else answer,
+                        "refused": ask_status == 200 and not answer["answerable"]})
+            row["judgement"] = grade(q, ask_status, answer, judge)
+        rows.append(row)
+        verdict = row.get("judgement", {}).get("verdict", "")
+        print(f"{q['id']}: recall@5={row['recallAt5']} {verdict}", flush=True)
+
+    summary = summarize(rows)
+    meta = {
+        "setting": args.setting, "retrievalOnly": args.retrieval_only,
+        "startedAt": started.isoformat(timespec="seconds"), "finishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip(),
+        "judgeModel": JUDGE_MODEL if judge else None, "judgeCostUsd": round(judge.cost, 4) if judge else 0.0,
+    }
+    with open(out / "raw.jsonl", "w", encoding="utf-8", newline="\n") as f:
+        for row in rows:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    (out / "summary.json").write_text(json.dumps({"meta": meta, **summary}, indent=2) + "\n", encoding="utf-8")
+    (out / "summary.md").write_text(markdown(summary, meta), encoding="utf-8")
+    if judge:
+        write_hand_check(rows, out / "hand_check.csv")
+    print(markdown(summary, meta))
+    degraded = summary["overall"]["vectorDegraded"]
+    if degraded:
+        print(f"WARNING: {degraded} of {len(rows)} questions fell back to keyword-only search (the embedding server was busy "
+              "or down). These numbers do not measure hybrid search: run again when indexing has finished.")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    run_parser = commands.add_parser("run", help="send the questions through the API")
+    run_parser.add_argument("--setting", default="small", help="chunking setting: small or large")
+    run_parser.add_argument("--retrieval-only", action="store_true", help="Recall@5 only: no /ask, no judge, no cost")
+    agree_parser = commands.add_parser("agreement", help="judge vs human agreement on a filled-in hand_check.csv")
+    agree_parser.add_argument("csv")
+    args = parser.parse_args(argv)
+    if args.command == "run":
+        run(args)
+    else:
+        print(json.dumps(agreement(args.csv), indent=2))
+
+
+if __name__ == "__main__":
+    main()

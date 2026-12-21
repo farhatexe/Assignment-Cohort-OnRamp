@@ -28,7 +28,8 @@ Swagger ┘     │                └─ worker N ─┘
 citations to the source pages. A knowledge graph of courses and their prerequisites, extracted
 by an LLM, answers multi-hop questions; hybrid search (keywords + vectors) is the baseline it is
 compared with. Plan and checklist: [docs/phase2/checklist.md](docs/phase2/checklist.md) ·
-why both: [docs/phase2/vector-vs-graph-rag.md](docs/phase2/vector-vs-graph-rag.md).
+why both: [docs/phase2/vector-vs-graph-rag.md](docs/phase2/vector-vs-graph-rag.md) ·
+evaluation questions: [docs/phase2/evaluation.md](docs/phase2/evaluation.md).
 
 ---
 

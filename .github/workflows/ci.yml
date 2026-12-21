@@ -50,6 +50,8 @@ jobs:
         run: dotnet test tests/Scraper.WebTests --no-build -c Release --logger trx --results-directory TestResults
       - name: Autoscaler tests (Python, no Docker)
         run: python3 -m unittest discover -s scripts -v
+      - name: Evaluation questions and runner tests (Python, checks every answer against samples/)
+        run: python3 -m unittest discover -s eval -v
       - uses: actions/upload-artifact@v7
         if: always()
         with:

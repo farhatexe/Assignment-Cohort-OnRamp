@@ -1,0 +1,591 @@
+{
+  "description": "Part B evaluation questions. Every expected answer and URL was checked against the crawled pages in samples/*.jsonl (December 2026 crawl): each evidence quote must appear on its page, and for unanswerable questions no crawled page that mentions the question's subject contains any mustNotAppear text. Run eval/check_questions.py to check again.",
+  "questions": [
+    {
+      "id": "sf01",
+      "category": "single_fact",
+      "question": "What was the previous course number of CSC311H1 at the University of Toronto?",
+      "expectedAnswer": "CSC411H1.",
+      "expectedUrls": [
+        "https://artsci.calendar.utoronto.ca/course/csc311h1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/csc311h1",
+          "quote": "Previous Course Number CSC411H1"
+        }
+      ]
+    },
+    {
+      "id": "sf02",
+      "category": "single_fact",
+      "question": "How many lecture and tutorial hours does the University of Toronto's CSC207H1 Software Design have?",
+      "expectedAnswer": "24L/24T: 24 lecture hours and 24 tutorial hours.",
+      "expectedUrls": [
+        "https://artsci.calendar.utoronto.ca/course/csc207h1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/csc207h1",
+          "quote": "Hours 24L/24T"
+        }
+      ]
+    },
+    {
+      "id": "sf03",
+      "category": "single_fact",
+      "question": "In which term is the University of Toronto's CSC110Y1 offered?",
+      "expectedAnswer": "Only in the Fall term (it is restricted to students in the first-year Computer Science admission stream).",
+      "expectedUrls": [
+        "https://artsci.calendar.utoronto.ca/course/csc110y1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/csc110y1",
+          "quote": "is only offered in the Fall term"
+        }
+      ]
+    },
+    {
+      "id": "sf04",
+      "category": "single_fact",
+      "question": "What are the prerequisites for CHEM 341 at Colorado State University?",
+      "expectedAnswer": "CHEM 113 or CHEM 120.",
+      "expectedUrls": [
+        "https://catalog.colostate.edu/general-catalog/courses-az/chem"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/chem",
+          "quote": "CHEM 341 Modern Organic Chemistry I"
+        },
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/chem",
+          "quote": "reactions of organic molecules.Prerequisite: CHEM 113 or CHEM 120."
+        }
+      ]
+    },
+    {
+      "id": "sf05",
+      "category": "single_fact",
+      "question": "How many credits is CS 445 Introduction to Machine Learning at Colorado State, and in which term is it offered?",
+      "expectedAnswer": "4 credits (3-2-0), offered in the Spring term.",
+      "expectedUrls": [
+        "https://catalog.colostate.edu/general-catalog/courses-az/cs"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/cs",
+          "quote": "CS 445 Introduction to Machine Learning Credits: 4 (3-2-0)"
+        },
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/cs",
+          "quote": "Credit not allowed for both: CS 445 and CS 480A3.Term Offered: Spring."
+        }
+      ]
+    },
+    {
+      "id": "sf06",
+      "category": "single_fact",
+      "question": "Who may take STAA 578 Machine Learning at Colorado State?",
+      "expectedAnswer": "Only graduate students (restriction: must be a graduate; graduate standing).",
+      "expectedUrls": [
+        "https://catalog.colostate.edu/general-catalog/courses-az/staa"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/staa",
+          "quote": "STAA 578 Machine Learning Credits: 2 (2-0-0)"
+        },
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/staa",
+          "quote": "Prerequisite: STAA 577, may be taken concurrently. Restriction: Must be a: Graduate."
+        }
+      ]
+    },
+    {
+      "id": "sf07",
+      "category": "single_fact",
+      "question": "Can a Colorado State student get credit for both CS 345 and DSCI 445?",
+      "expectedAnswer": "No. Credit is not allowed for both CS 345 and DSCI 445.",
+      "expectedUrls": [
+        "https://catalog.colostate.edu/general-catalog/courses-az/cs",
+        "https://catalog.colostate.edu/general-catalog/courses-az/dsci"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/cs",
+          "quote": "Credit not allowed for both CS 345 and DSCI 445."
+        },
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/dsci",
+          "quote": "Credit not allowed for both CS 345 and DSCI 445."
+        }
+      ]
+    },
+    {
+      "id": "sf08",
+      "category": "single_fact",
+      "question": "When was MIT's 18.06 Linear Algebra taught in the version on MIT OpenCourseWare, and at what level?",
+      "expectedAnswer": "Spring 2010, undergraduate.",
+      "expectedUrls": [
+        "https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010",
+          "quote": "18.06 | Spring 2010 | Undergraduate Linear Algebra"
+        }
+      ]
+    },
+    {
+      "id": "sf09",
+      "category": "single_fact",
+      "question": "At what level is MIT's 6.5830 Database Systems (Fall 2023) on MIT OpenCourseWare?",
+      "expectedAnswer": "Graduate and undergraduate.",
+      "expectedUrls": [
+        "https://ocw.mit.edu/courses/6-5830-database-systems-fall-2023"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://ocw.mit.edu/courses/6-5830-database-systems-fall-2023",
+          "quote": "6.5830 | Fall 2023 | Graduate, Undergraduate Database Systems"
+        }
+      ]
+    },
+    {
+      "id": "sf10",
+      "category": "single_fact",
+      "question": "When was MIT's 6.189 A Gentle Introduction to Programming Using Python taught?",
+      "expectedAnswer": "January IAP 2011 (undergraduate).",
+      "expectedUrls": [
+        "https://ocw.mit.edu/courses/6-189-a-gentle-introduction-to-programming-using-python-january-iap-2011"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://ocw.mit.edu/courses/6-189-a-gentle-introduction-to-programming-using-python-january-iap-2011",
+          "quote": "6.189 | January IAP 2011 | Undergraduate"
+        }
+      ]
+    },
+    {
+      "id": "ms01",
+      "category": "multi_source",
+      "question": "Do both MIT's 18.06 Linear Algebra and the University of Toronto's MAT223H1 Linear Algebra I cover eigenvalues?",
+      "expectedAnswer": "Yes. 18.06 includes eigenvalues among its topics, and MAT223H1 covers eigenvectors and eigenvalues (and matrix diagonalization).",
+      "expectedUrls": [
+        "https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010",
+        "https://artsci.calendar.utoronto.ca/course/mat223h1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010",
+          "quote": "determinants, eigenvalues, similarity, and positive definite matrices"
+        },
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/mat223h1",
+          "quote": "eigenvectors and eigenvalues, and matrix diagonalization"
+        }
+      ]
+    },
+    {
+      "id": "ms02",
+      "category": "multi_source",
+      "question": "Do MIT's 6.189 and the University of Toronto's CSC108H1 expect students to have programming experience?",
+      "expectedAnswer": "No. 6.189 is for students with little or no prior programming experience, and CSC108H1 requires no prior programming experience.",
+      "expectedUrls": [
+        "https://ocw.mit.edu/courses/6-189-a-gentle-introduction-to-programming-using-python-january-iap-2011",
+        "https://artsci.calendar.utoronto.ca/course/csc108h1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://ocw.mit.edu/courses/6-189-a-gentle-introduction-to-programming-using-python-january-iap-2011",
+          "quote": "for highly motivated students with little or no prior experience in programming"
+        },
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/csc108h1",
+          "quote": "No prior programming experience required."
+        }
+      ]
+    },
+    {
+      "id": "ms03",
+      "category": "multi_source",
+      "question": "How many credits is Colorado State's CS 445 Introduction to Machine Learning, and what are the hours of the University of Toronto's CSC311H1 Introduction to Machine Learning?",
+      "expectedAnswer": "CS 445 is 4 credits (3-2-0); CSC311H1 has 24L/12T (24 lecture and 12 tutorial hours).",
+      "expectedUrls": [
+        "https://catalog.colostate.edu/general-catalog/courses-az/cs",
+        "https://artsci.calendar.utoronto.ca/course/csc311h1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/cs",
+          "quote": "CS 445 Introduction to Machine Learning Credits: 4 (3-2-0)"
+        },
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/csc311h1",
+          "quote": "Hours 24L/12T"
+        }
+      ]
+    },
+    {
+      "id": "ms04",
+      "category": "multi_source",
+      "question": "What do MIT's 6.5830 Database Systems and Colorado State's CS 430 Database Systems both cover?",
+      "expectedAnswer": "Relational data models and querying: 6.5830 covers the relational algebra and data model and query optimization; CS 430 covers relational models and query facilities.",
+      "expectedUrls": [
+        "https://ocw.mit.edu/courses/6-5830-database-systems-fall-2023",
+        "https://catalog.colostate.edu/general-catalog/courses-az/cs"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://ocw.mit.edu/courses/6-5830-database-systems-fall-2023",
+          "quote": "relational algebra and data model, schema normalization, query optimization"
+        },
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/cs",
+          "quote": "hierarchical, network relational models; data sublanguages; query facilities."
+        }
+      ]
+    },
+    {
+      "id": "ms05",
+      "category": "multi_source",
+      "question": "Do Colorado State's CHEM 341 and the University of Toronto's CHM247H1 both cover spectroscopy, and how many credits is CHEM 341?",
+      "expectedAnswer": "Yes. CHEM 341 covers spectroscopy of organic molecules and CHM247H1 covers structure elucidation via spectroscopic techniques. CHEM 341 is 3 credits.",
+      "expectedUrls": [
+        "https://catalog.colostate.edu/general-catalog/courses-az/chem",
+        "https://artsci.calendar.utoronto.ca/course/chm247h1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/chem",
+          "quote": "CHEM 341 Modern Organic Chemistry I Credits: 3 (3-0-0)"
+        },
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/chem",
+          "quote": "Structures, nomenclature, dynamics, spectroscopy, and reactions of organic molecules."
+        },
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/chm247h1",
+          "quote": "structure elucidation via spectroscopic techniques"
+        }
+      ]
+    },
+    {
+      "id": "ms06",
+      "category": "multi_source",
+      "question": "Do the University of Toronto's STA314H1 and Colorado State's DSCI 445 Statistical Machine Learning both cover clustering?",
+      "expectedAnswer": "Yes. STA314H1 covers k-means clustering, and DSCI 445 covers regression, classification, and clustering.",
+      "expectedUrls": [
+        "https://artsci.calendar.utoronto.ca/course/sta314h1",
+        "https://catalog.colostate.edu/general-catalog/courses-az/dsci"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/sta314h1",
+          "quote": "k-means clustering and nearest neighbour methods"
+        },
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/dsci",
+          "quote": "Algorithms and statistical methods for regression, classification, and clustering"
+        }
+      ]
+    },
+    {
+      "id": "mh01",
+      "category": "multi_hop",
+      "question": "CSC311H1 at the University of Toronto requires a St. George software design course. What minimum grade in CSC148H1 does that course require?",
+      "expectedAnswer": "The course is CSC207H1 (Software Design), which requires 60% or higher in CSC148H1 (or an equivalent).",
+      "expectedUrls": [
+        "https://artsci.calendar.utoronto.ca/course/csc311h1",
+        "https://artsci.calendar.utoronto.ca/course/csc207h1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/csc311h1",
+          "quote": "CSC207H1/ CSC207H5/ CSCB07H3"
+        },
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/csc207h1",
+          "quote": "60% or higher in CSC148H1"
+        }
+      ]
+    },
+    {
+      "id": "mh02",
+      "category": "multi_hop",
+      "question": "Which probability distributions are covered by the St. George course that is the prerequisite of the University of Toronto's STA261H1?",
+      "expectedAnswer": "The prerequisite is STA257H1, which covers the binomial, geometric, Poisson, and normal distributions.",
+      "expectedUrls": [
+        "https://artsci.calendar.utoronto.ca/course/sta261h1",
+        "https://artsci.calendar.utoronto.ca/course/sta257h1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/sta261h1",
+          "quote": "STA257H1/ STAB52H3/ STA256H5"
+        },
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/sta257h1",
+          "quote": "The binomial, geometric, Poisson, and normal distributions."
+        }
+      ]
+    },
+    {
+      "id": "mh03",
+      "category": "multi_hop",
+      "question": "The University of Toronto's CSC236H1 assumes proof experience as provided by a 100-level CSC course. What is the corequisite of that course?",
+      "expectedAnswer": "The course is CSC165H1; its corequisite is CSC108H1, CSC120H1, or equivalent programming experience.",
+      "expectedUrls": [
+        "https://artsci.calendar.utoronto.ca/course/csc236h1",
+        "https://artsci.calendar.utoronto.ca/course/csc165h1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/csc236h1",
+          "quote": "as provided by CSC165H1"
+        },
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/csc165h1",
+          "quote": "CSC108H1/ CSC120H1/(equivalent programming experience)"
+        }
+      ]
+    },
+    {
+      "id": "mh04",
+      "category": "multi_hop",
+      "question": "MAT224H1 at the University of Toronto accepts a St. George Linear Algebra I course as its prerequisite. What does that course itself require?",
+      "expectedAnswer": "The course is MAT223H1 (Linear Algebra I), which requires high school level calculus.",
+      "expectedUrls": [
+        "https://artsci.calendar.utoronto.ca/course/mat224h1",
+        "https://artsci.calendar.utoronto.ca/course/mat223h1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/mat224h1",
+          "quote": "MAT221H1(80%)/ MAT223H1"
+        },
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/mat223h1",
+          "quote": "Prerequisite High school level calculus"
+        }
+      ]
+    },
+    {
+      "id": "mh05",
+      "category": "multi_hop",
+      "question": "CSC311H1 at the University of Toronto cannot be combined with a STA course on statistical methods for machine learning. What are that STA course's hours?",
+      "expectedAnswer": "The course is STA314H1 (Statistical Methods for Machine Learning I), with 36L/12T (36 lecture and 12 tutorial hours).",
+      "expectedUrls": [
+        "https://artsci.calendar.utoronto.ca/course/csc311h1",
+        "https://artsci.calendar.utoronto.ca/course/sta314h1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/csc311h1",
+          "quote": "CSC411H1, STA314H1, ECE421H1"
+        },
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/sta314h1",
+          "quote": "STA314H1: Statistical Methods for Machine Learning I Hours 36L/12T"
+        }
+      ]
+    },
+    {
+      "id": "mh06",
+      "category": "multi_hop",
+      "question": "CS 445 at Colorado State requires a machine learning foundations course (or DSCI 445 and DSCI 235). In which terms is that foundations course offered?",
+      "expectedAnswer": "The course is CS 345 (Machine Learning Foundations and Practice), offered in Fall and Spring.",
+      "expectedUrls": [
+        "https://catalog.colostate.edu/general-catalog/courses-az/cs"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/cs",
+          "quote": "CS 345 with a minimum grade of C or DSCI 445 with a minimum grade of C and DSCI 235"
+        },
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/cs",
+          "quote": "Credit not allowed for both CS 345 and DSCI 445.Terms Offered: Fall, Spring."
+        }
+      ]
+    },
+    {
+      "id": "mh07",
+      "category": "multi_hop",
+      "question": "CS 320 at Colorado State requires a data structures course. What are that course's prerequisites?",
+      "expectedAnswer": "The course is CS 165 (CS2--Data Structures), which requires CS 162, CS 163, CS 164, or CIS 340, each with a minimum grade of C.",
+      "expectedUrls": [
+        "https://catalog.colostate.edu/general-catalog/courses-az/cs"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/cs",
+          "quote": "CS 220 with a minimum grade of C and CS 165 with a minimum grade of C"
+        },
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/cs",
+          "quote": "Prerequisite: CS 162 with a minimum grade of C or CS 163 with a minimum grade of C or CS 164 with a minimum grade of C or CIS 340 with a minimum grade of C."
+        }
+      ]
+    },
+    {
+      "id": "mh08",
+      "category": "multi_hop",
+      "question": "What is the title of the first course listed as a prerequisite for CHEM 341 at Colorado State, and in which terms is that course offered?",
+      "expectedAnswer": "CHEM 113, General Chemistry II, offered in Fall, Spring, and Summer.",
+      "expectedUrls": [
+        "https://catalog.colostate.edu/general-catalog/courses-az/chem"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/chem",
+          "quote": "reactions of organic molecules.Prerequisite: CHEM 113 or CHEM 120."
+        },
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/chem",
+          "quote": "CHEM 113 General Chemistry II Credits: 3 (3-0-0)"
+        },
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/chem",
+          "quote": "MATH 261, may be taken concurrently).Terms Offered: Fall, Spring, Summer."
+        }
+      ]
+    },
+    {
+      "id": "ls01",
+      "category": "listing",
+      "question": "List the learning resource types available for MIT's 8.03SC Physics III: Vibrations and Waves on MIT OpenCourseWare.",
+      "expectedAnswer": "Exams, Instructor Insights, Lecture Notes, Lecture Videos, and Problem Sets.",
+      "expectedUrls": [
+        "https://ocw.mit.edu/courses/8-03sc-physics-iii-vibrations-and-waves-fall-2016"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://ocw.mit.edu/courses/8-03sc-physics-iii-vibrations-and-waves-fall-2016",
+          "quote": "Learning Resource Types Exams Instructor Insights Lecture Notes Lecture Videos Problem Sets"
+        }
+      ]
+    },
+    {
+      "id": "ls02",
+      "category": "listing",
+      "question": "List the courses that are exclusions of the University of Toronto's CSC311H1.",
+      "expectedAnswer": "CSC411H1, STA314H1, ECE421H1, CSC311H5, CSC411H5, and CSCC11H3.",
+      "expectedUrls": [
+        "https://artsci.calendar.utoronto.ca/course/csc311h1"
+      ],
+      "answerable": true,
+      "evidence": [
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/csc311h1",
+          "quote": "Exclusion CSC411H1, STA314H1, ECE421H1, CSC311H5, CSC411H5, CSCC11H3."
+        }
+      ]
+    },
+    {
+      "id": "un01",
+      "category": "unanswerable",
+      "question": "Who taught MIT's 18.06 Linear Algebra in Spring 2010?",
+      "expectedAnswer": "The sources do not say. The course page lists no instructor names.",
+      "expectedUrls": [],
+      "answerable": false,
+      "evidence": [
+        {
+          "url": "https://ocw.mit.edu/courses/18-06-linear-algebra-spring-2010",
+          "quote": "Course Info Instructor Departments Mathematics"
+        }
+      ],
+      "subject": "18.06",
+      "mustNotAppear": [
+        "Strang",
+        "Gilbert",
+        "taught by"
+      ]
+    },
+    {
+      "id": "un02",
+      "category": "unanswerable",
+      "question": "How much is the tuition fee for CSC311H1 at the University of Toronto?",
+      "expectedAnswer": "The sources do not say. The course page gives no fees.",
+      "expectedUrls": [],
+      "answerable": false,
+      "evidence": [
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/csc311h1",
+          "quote": "An introduction to methods for automated learning"
+        }
+      ],
+      "subject": "CSC311H1",
+      "mustNotAppear": [
+        "tuition"
+      ]
+    },
+    {
+      "id": "un03",
+      "category": "unanswerable",
+      "question": "Who teaches CS 320 Algorithms--Theory and Practice at Colorado State?",
+      "expectedAnswer": "The sources do not say. The catalog lists no instructors for CS 320.",
+      "expectedUrls": [],
+      "answerable": false,
+      "evidence": [
+        {
+          "url": "https://catalog.colostate.edu/general-catalog/courses-az/cs",
+          "quote": "CS 320 Algorithms--Theory and Practice Credits: 3 (3-0-0)"
+        }
+      ],
+      "subject": "CS 320",
+      "mustNotAppear": [
+        "taught by",
+        "Instructor:",
+        "Instructors:",
+        "CS 320 instructor"
+      ]
+    },
+    {
+      "id": "un04",
+      "category": "unanswerable",
+      "question": "Which textbook is required for the University of Toronto's STA257H1 Probability and Statistics I?",
+      "expectedAnswer": "The sources do not say. The course page names no textbook.",
+      "expectedUrls": [],
+      "answerable": false,
+      "evidence": [
+        {
+          "url": "https://artsci.calendar.utoronto.ca/course/sta257h1",
+          "quote": "A mathematically rigorous introduction to probability"
+        }
+      ],
+      "subject": "STA257H1",
+      "mustNotAppear": [
+        "textbook",
+        "required text"
+      ]
+    }
+  ]
+}

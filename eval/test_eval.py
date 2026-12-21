@@ -1,0 +1,128 @@
+"""Tests for the questions file, its checker and the evaluation runner (no API, no model calls).
+
+    python -m unittest discover -s eval -v
+"""
+import copy
+import csv
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+import check_questions
+import run_eval
+
+QUESTIONS = json.loads((Path(__file__).parent / "questions.json").read_text(encoding="utf-8"))["questions"]
+PAGES = check_questions.load_pages()
+
+
+class QuestionsFileTests(unittest.TestCase):
+    def test_every_question_is_checked_against_the_crawled_pages(self):
+        self.assertEqual([], check_questions.check(QUESTIONS, PAGES))
+
+    def test_checker_catches_a_quote_that_is_not_on_the_page(self):
+        broken = copy.deepcopy(QUESTIONS)
+        broken[0]["evidence"][0]["quote"] = "CSC999H1"
+        self.assertTrue(any("quote not on" in p for p in check_questions.check(broken, PAGES)))
+
+    def test_checker_catches_wrong_counts_and_a_multi_source_question_with_one_site(self):
+        broken = copy.deepcopy(QUESTIONS)
+        ms = next(q for q in broken if q["category"] == "multi_source")
+        ms["evidence"] = ms["evidence"][:1]
+        ms["expectedUrls"] = [ms["evidence"][0]["url"]]
+        problems = check_questions.check(broken[:-1], PAGES)
+        self.assertTrue(any("expected 30" in p for p in problems))
+        self.assertTrue(any("two sites" in p for p in problems))
+
+    def test_checker_catches_a_missing_fact_that_is_on_a_page_about_the_subject(self):
+        broken = copy.deepcopy(QUESTIONS)
+        un = next(q for q in broken if q["id"] == "un02")
+        un["mustNotAppear"] = ["Introduction to Machine Learning"]
+        self.assertTrue(any("appears on a page about CSC311H1" in p for p in check_questions.check(broken, PAGES)))
+
+
+class FakeClient:
+    """Stands in for anthropic.Anthropic(): records the request and returns a fixed verdict."""
+
+    def __init__(self, text='{"verdict": "correct", "reason": "Same facts."}', stop_reason="end_turn"):
+        self.requests = []
+        self.reply = SimpleNamespace(
+            content=[SimpleNamespace(type="text", text=text)], stop_reason=stop_reason, model=run_eval.JUDGE_MODEL,
+            usage=SimpleNamespace(input_tokens=1000, output_tokens=100))
+        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
+
+    def _create(self, **kwargs):
+        self.requests.append(kwargs)
+        return self.reply
+
+
+class RunnerTests(unittest.TestCase):
+    QUESTION = {"id": "x", "question": "Q?", "expectedAnswer": "A.", "expectedUrls": ["https://a/1"], "answerable": True}
+    UNANSWERABLE = {**QUESTION, "expectedUrls": [], "answerable": False}
+
+    def test_recall_at_5_looks_at_the_top_five_chunks_only(self):
+        items = [{"url": f"https://a/{i}"} for i in [9, 8, 7, 6, 5, 1]]
+        self.assertEqual(0, run_eval.recall_at_5(self.QUESTION, items))
+        self.assertEqual(1, run_eval.recall_at_5(self.QUESTION, items[-1:] + items))
+        self.assertIsNone(run_eval.recall_at_5(self.UNANSWERABLE, items))
+
+    def test_refusals_and_errors_are_graded_without_the_judge(self):
+        judge = run_eval.Judge(FakeClient())
+        refused = {"answerable": False, "text": "The sources do not say."}
+        answered = {"answerable": True, "text": "A. [1]"}
+        self.assertEqual("correct", run_eval.grade(self.UNANSWERABLE, 200, refused, judge)["verdict"])
+        self.assertEqual("incorrect", run_eval.grade(self.UNANSWERABLE, 200, answered, judge)["verdict"])
+        self.assertEqual("incorrect", run_eval.grade(self.QUESTION, 200, refused, judge)["verdict"])
+        self.assertEqual("error", run_eval.grade(self.QUESTION, 503, None, judge)["verdict"])
+        self.assertEqual([], judge.client.requests)
+
+    def test_judge_sends_structured_output_request_and_counts_cost(self):
+        client = FakeClient()
+        judge = run_eval.Judge(client)
+
+        result = run_eval.grade(self.QUESTION, 200, {"answerable": True, "text": "A. [1]"}, judge)
+
+        self.assertEqual("correct", result["verdict"])
+        request = client.requests[0]
+        self.assertEqual("claude-opus-5-5", request["model"])
+        self.assertEqual("default", request["fallbacks"])
+        self.assertEqual("json_schema", request["output_config"]["format"]["type"])
+        self.assertIn("Expected answer: A.", request["messages"][0]["content"])
+        self.assertAlmostEqual((1000 * 4 + 100 * 20) / 1_000_000, judge.cost)
+
+    def test_judge_refusal_counts_as_incorrect(self):
+        judge = run_eval.Judge(FakeClient(text="", stop_reason="refusal"))
+        self.assertEqual("incorrect", judge.grade("Q?", "A.", "B.")["verdict"])
+
+    def test_summary_per_category(self):
+        def row(cat, answerable, recall, verdict, refused, warnings=()):
+            return {"category": cat, "answerable": answerable, "recallAt5": recall, "refused": refused,
+                    "judgement": {"verdict": verdict}, "hybridWarnings": list(warnings)}
+
+        rows = [row("single_fact", True, 1, "correct", False), row("single_fact", True, 0, "partially_correct", False),
+                row("single_fact", True, 1, "incorrect", True, ["slow"]),
+                row("unanswerable", False, None, "correct", True), row("unanswerable", False, None, "incorrect", False)]
+
+        s = run_eval.summarize(rows)
+
+        sf, un = s["byCategory"]["single_fact"], s["byCategory"]["unanswerable"]
+        self.assertEqual((0.667, 0.333, 0.333, 1, 1), (sf["recallAt5"], sf["correct"], sf["partiallyCorrect"], sf["falseRefusals"], sf["vectorDegraded"]))
+        self.assertEqual((None, 0.5), (un["recallAt5"], un["refusalRate"]))
+        self.assertEqual(5, s["overall"]["questions"])
+        self.assertIn("| single_fact | 3 | 67% | 33% | 33% | - | 0 | 1 |",
+                      run_eval.markdown(s, {"setting": "small", "retrievalOnly": False, "finishedAt": "t", "commit": "c", "judgeModel": "m", "judgeCostUsd": 0.1}))
+
+    def test_agreement_on_the_hand_checked_answers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "hand_check.csv"
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                writer = csv.writer(f)
+                writer.writerow(["id", "question", "expected_answer", "system_answer", "judge_verdict", "human_verdict"])
+                writer.writerows([["a", "", "", "", "correct", "correct"], ["b", "", "", "", "correct", "incorrect"], ["c", "", "", "", "incorrect", ""]])
+
+            self.assertEqual({"checked": 2, "agree": 1, "agreement": 0.5, "disagreements": ["b"]}, run_eval.agreement(path))
+
+
+if __name__ == "__main__":
+    unittest.main()

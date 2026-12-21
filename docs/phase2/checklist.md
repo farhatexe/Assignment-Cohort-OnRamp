@@ -119,13 +119,13 @@ string" gap does not apply.
 
 | # | Requirement | Status |
 |---|---|---|
-| B1 | `eval/questions.json`: 30 questions with expected answer and source URLs, each checked against the pages | To do |
-| B2 | Categories: 10 single fact, 6 multi-source, 8 multi-hop, 2 listing, 4 unanswerable | To do |
-| B3 | Runner script calls the API for every question | To do |
-| B4 | Recall@5 per category | To do |
-| B5 | Answer correctness per category (LLM judge; 10 answers hand-checked, agreement reported) | To do |
-| B6 | Refusal rate on unanswerable questions | To do |
-| B7 | Raw results saved so the numbers can be reproduced | To do |
+| B1 | `eval/questions.json`: 30 questions with expected answer and source URLs, each checked against the pages | Done (M7, [evaluation.md](evaluation.md); checked in CI) |
+| B2 | Categories: 10 single fact, 6 multi-source, 8 multi-hop, 2 listing, 4 unanswerable | Done (M7) |
+| B3 | Runner script calls the API for every question | Done (M7, `eval/run_eval.py`) |
+| B4 | Recall@5 per category | Doing: built; run once the index is complete (free) |
+| B5 | Answer correctness per category (LLM judge; 10 answers hand-checked, agreement reported) | Doing: built; run needs the API key and approval (about $4–5) |
+| B6 | Refusal rate on unanswerable questions | Doing: built; run with B5 |
+| B7 | Raw results saved so the numbers can be reproduced | Doing: `raw.jsonl` per setting; saved when the runs happen |
 
 ### Part C — Track 1: GraphRAG (30)
 
