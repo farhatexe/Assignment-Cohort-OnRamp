@@ -306,6 +306,32 @@ public sealed class ApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Hybrid_search_returns_chunks_with_scores_and_validates_its_input()
+    {
+        var tag = "h" + Guid.NewGuid().ToString("N")[..8];
+        var result = await SaveAsync($"https://books.example/hybrid/{tag}", $"<h1>Shelf {tag}</h1><p>A book about lighthouses {tag}.</p>");
+        await api.WithScopeAsync(sp => sp.GetRequiredService<Scraper.Infrastructure.Indexing.DocumentIndexer>()
+            .IndexAsync(new Scraper.Core.Indexing.IndexJob(result.DocumentId!.Value, result.Version, Guid.Empty, "books", "unused"), default));
+        var viewer = await api.ClientAsync("viewer");
+
+        var found = await viewer.GetFromJsonAsync<HybridSearchResponse>($"/search/hybrid?q=lighthouses%20{tag}&site=books&setting=large", Json);
+
+        var hit = Assert.Single(found!.Items);
+        Assert.Equal(("books", "large", 1, 1), (hit.Site, found.Setting, hit.KeywordRank, hit.VectorRank));
+        Assert.Contains("lighthouses", hit.Text, StringComparison.Ordinal);
+        Assert.Empty(found.Warnings);
+
+        var bad = await viewer.GetAsync("/search/hybrid?q=&setting=huge&limit=500");
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        var problem = await bad.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(problem.GetProperty("errors").TryGetProperty("q", out _));
+        Assert.True(problem.GetProperty("errors").TryGetProperty("setting", out _));
+        Assert.True(problem.GetProperty("errors").TryGetProperty("limit", out _));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await (await api.ClientAsync()).GetAsync($"/search/hybrid?q={tag}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Swagger_document_is_served()
     {
         var client = await api.ClientAsync();

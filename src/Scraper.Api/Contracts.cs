@@ -102,3 +102,11 @@ public sealed record IndexStatusResponse(
 public sealed record IndexStatusRow(string Site, string Setting, int Documents, int IndexedDocuments, int CurrentChunks);
 
 public sealed record RebuildResponse(int Queued);
+
+/// <summary>
+/// Hybrid search result. KeywordCandidates / VectorCandidates: how many chunks each side found
+/// (up to 50 each) before fusion. Warnings: for example, vector search unavailable.
+/// </summary>
+public sealed record HybridSearchResponse(
+    string Query, string? Site, string Setting, int KeywordCandidates, int VectorCandidates, IReadOnlyList<string> Warnings,
+    IReadOnlyList<Scraper.Infrastructure.Retrieval.HybridHit> Items);

@@ -38,7 +38,7 @@ only reads current chunks.
 
 | Table | Holds |
 |---|---|
-| `Chunks` | Document ID, version, site, URL, setting, order, heading path, text, tokens, content hash, model, `vector(768)`, `IsCurrent` |
+| `Chunks` | Document ID, version, site, URL, setting, order, heading path, text, tokens, content hash, model, `vector(768)`, `IsCurrent`, and a keyword search vector ([hybrid-search.md](hybrid-search.md)) |
 | `EmbeddingCache` | One vector per (model, content hash) |
 | `DocumentIndexes` | The indexed version and chunk count per document and setting |
 

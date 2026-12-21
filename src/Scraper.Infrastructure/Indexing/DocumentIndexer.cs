@@ -198,16 +198,13 @@ public sealed class DocumentIndexer(
             {
                 sql.Append(CultureInfo.InvariantCulture, $"{(i > 0 ? ", " : string.Empty)}(@m, @h{i}, CAST(@v{i} AS vector), now())");
                 parameters.Add(new NpgsqlParameter($"h{i}", batch[i]));
-                parameters.Add(new NpgsqlParameter($"v{i}", VectorText(vectors[batch[i]])));
+                parameters.Add(new NpgsqlParameter($"v{i}", Retrieval.HybridSearch.VectorText(vectors[batch[i]].ToArray())));
             }
 
             sql.Append(""" ON CONFLICT ("Model", "ContentHash") DO NOTHING""");
             await db.Database.ExecuteSqlRawAsync(sql.ToString(), parameters, ct);
         }
     }
-
-    private static string VectorText(Vector vector) =>
-        "[" + string.Join(",", vector.ToArray().Select(f => f.ToString("R", CultureInfo.InvariantCulture))) + "]";
 
     /// <summary>The site's record pattern (chunkStartPattern in sites.json), compiled once.</summary>
     private Regex? RecordPattern(string siteKey) =>

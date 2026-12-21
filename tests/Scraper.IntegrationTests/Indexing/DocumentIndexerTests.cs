@@ -158,60 +158,7 @@ public sealed class DocumentIndexerTests(PostgresFixture fixture)
 
     private static string Tag() => Guid.NewGuid().ToString("N")[..10];
 
-    private async Task<(Guid Id, int Version)> SaveAsync(string url, string html)
-    {
-        await using var db = fixture.CreateContext();
-        var store = new CrawlStore(db);
-        var crawl = await store.StartCrawlAsync(Site, "Full", 10, 1, "test", default);
-        var result = await store.SaveFetchAsync(new FetchOutcome(
-            crawl.Id, Site, url, UrlNormalizer.Hash(url), 200, NotModified: false, FetchMode: "Http", FetchedAt: DateTimeOffset.UtcNow,
-            DurationMs: 5, Headers: new Dictionary<string, string>(), RawHtml: html, ETag: null, LastModified: null,
-            Cleaned: HtmlCleaner.Clean(html, url)), default);
-        return (result.DocumentId ?? throw new InvalidOperationException("no document"), result.Version);
-    }
+    private Task<(Guid Id, int Version)> SaveAsync(string url, string html) => IndexingHelpers.SaveAsync(fixture, Site, url, html);
 
-    private async Task<IndexResult> IndexAsync(Guid documentId, IEmbeddingModel embedding)
-    {
-        await using var db = fixture.CreateContext();
-        var sites = new SiteCatalog([new SiteDefinition
-        {
-            Key = Site,
-            Name = "Catalog",
-            StartUrls = ["https://catalog.example/"],
-            ChunkStartPattern = @"^[A-Z]{2,4} \d{3}[A-Z]{0,2} .*Credits?: ",
-        }]);
-        var indexer = new DocumentIndexer(db, new TestModels(embedding), sites, Options.Create(new IndexingOptions { Enabled = true }), NullLogger<DocumentIndexer>.Instance);
-        return await indexer.IndexAsync(new IndexJob(documentId, 0, Guid.Empty, Site, "unused"), default);
-    }
-
-    private sealed class CountingEmbedding(bool fail = false) : IEmbeddingModel
-    {
-        public FakeEmbeddingModel Inner { get; } = new("test-embedding", 768);
-
-        public int Texts { get; private set; }
-
-        public string Provider => "Fake";
-
-        public string Model => Inner.Model;
-
-        public int Dimensions => Inner.Dimensions;
-
-        public Task<EmbeddingResponse> EmbedAsync(IReadOnlyList<string> texts, EmbeddingPurpose purpose, CancellationToken ct = default)
-        {
-            if (fail)
-            {
-                throw new HttpRequestException("The embedding server is down");
-            }
-
-            Texts += texts.Count;
-            return Inner.EmbedAsync(texts, purpose, ct);
-        }
-    }
-
-    private sealed class TestModels(IEmbeddingModel embedding) : IModels
-    {
-        public IEmbeddingModel Embedding => embedding;
-
-        public IChatModel Chat(ModelRole role) => throw new NotSupportedException();
-    }
+    private Task<IndexResult> IndexAsync(Guid documentId, IEmbeddingModel embedding) => IndexingHelpers.IndexAsync(fixture, Site, documentId, embedding);
 }

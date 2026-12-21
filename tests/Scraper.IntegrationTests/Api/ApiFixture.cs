@@ -42,7 +42,8 @@ public sealed class ApiFixture : IAsyncLifetime
             .UseSetting("Auth:JwtKey", "integration-tests-signing-key-0123456789")
             .UseSetting("Auth:AdminPassword", AdminPassword)
             .UseSetting("Auth:ViewerPassword", ViewerPassword)
-            .UseSetting("Indexing:Enabled", "true"));
+            .UseSetting("Indexing:Enabled", "true")
+            .UseSetting("Ai:Embedding:Provider", "Fake")); // no embedding server in the tests
 
         _ = Factory.Server; // start the host (runs migrations + user seeding)
     }

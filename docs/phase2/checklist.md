@@ -108,7 +108,7 @@ string" gap does not apply.
 | A4 | Embeddings stored in pgvector; choice justified against one alternative | Done (M4, [indexing.md](indexing.md)) |
 | A5 | New page version: only that page is re-chunked and re-embedded; old chunks stop being retrieved | Done (M4) |
 | A6 | A failed re-index does not leave the page half indexed | Done (M4) |
-| A7 | Hybrid retrieval: Phase 1 full-text search + vector search, reciprocal rank fusion, site filter | To do |
+| A7 | Hybrid retrieval: Phase 1 full-text search + vector search, reciprocal rank fusion, site filter | Done (M5, [hybrid-search.md](hybrid-search.md)) |
 | A8 | Cited answers: the LLM answers only from retrieved chunks; each claim cites a URL and snippet | To do |
 | A9 | Citations to chunks that were not retrieved are removed | To do |
 | A10 | "The sources do not say" when the answer is not there (refusal) | To do |
@@ -150,7 +150,7 @@ string" gap does not apply.
 
 | # | Requirement | Status |
 |---|---|---|
-| U1 | `GET /search/hybrid?q=` with scores | To do |
+| U1 | `GET /search/hybrid?q=` with scores | Done (M5) |
 | U2 | `POST /ask` with `mode` = `rag` or `graph`: answer with citations (URL and snippet) | To do |
 | U3 | `GET /graph/nodes/{id}/neighbors?depth=` | To do |
 | U4 | Same authentication as Phase 1; all endpoints in Swagger | To do |

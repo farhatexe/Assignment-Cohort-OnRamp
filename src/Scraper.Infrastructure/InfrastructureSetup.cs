@@ -58,6 +58,7 @@ public static class InfrastructureSetup
         services.AddSingleton(sp => new SiteCatalog(SiteCatalog.Load(sp.GetRequiredService<IOptions<CrawlerOptions>>().Value.SitesPath)));
         services.AddScoped<CrawlCoordinator>();
         services.AddScoped<DocumentIndexer>();
+        services.AddScoped<Retrieval.HybridSearch>();
 
         services.AddHttpClient(RobotsCache.HttpClientName, ConfigureClient)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All });
