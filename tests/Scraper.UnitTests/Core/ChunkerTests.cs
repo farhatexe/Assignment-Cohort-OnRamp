@@ -6,7 +6,7 @@ namespace Scraper.UnitTests.Core;
 
 public sealed class ChunkerTests
 {
-    private static readonly Regex CsuCourse = new(@"^[A-Z]{2,4} \d{3}[A-Z]{0,2} .*Credits?: ");
+    private static readonly Regex CsuCourse = new(@"^[A-Z]{1,4} \d{3}[A-Z0-9]{0,2} .*Credits?: ");
 
     [Fact]
     public void Heading_path_follows_the_heading_levels_and_headings_stay_with_their_content()

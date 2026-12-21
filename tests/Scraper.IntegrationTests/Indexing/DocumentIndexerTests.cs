@@ -101,6 +101,25 @@ public sealed class DocumentIndexerTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task Forced_re_index_of_the_same_version_reuses_cached_embeddings()
+    {
+        var url = $"https://catalog.example/force/{Guid.NewGuid():N}";
+        var (id, _) = await SaveAsync(url, "<h1>Force</h1><p>CS 101 Intro Credits: 3</p><p>Basics.</p><p>E 140 Literature Credits: 3</p><p>Reading.</p>");
+        var embedding = new CountingEmbedding();
+        var first = await IndexAsync(id, embedding);
+
+        var skipped = await IndexAsync(id, embedding);
+        var forced = await IndexingHelpers.IndexAsync(fixture, Site, id, embedding, force: true);
+
+        Assert.Equal("Skipped", skipped.Outcome);
+        Assert.Equal(("Indexed", first.Chunks, 0), (forced.Outcome, forced.Chunks, forced.Embedded)); // all from the cache
+        await using var db = fixture.CreateContext();
+        var current = await db.Chunks.Where(c => c.DocumentId == id && c.IsCurrent && c.Setting == "small").OrderBy(c => c.Ordinal).Select(c => c.Text).ToListAsync();
+        Assert.Equal(2, current.Count); // one-letter subject "E 140" starts its own record
+        Assert.StartsWith("E 140 Literature", current[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Failed_re_index_leaves_the_previous_version_searchable()
     {
         var tag = Tag();

@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ONTOLOGY = json.loads((ROOT / "graph" / "ontology.json").read_text(encoding="utf-8"))
 DOCUMENT = re.sub(r"\s+", " ", (ROOT / "graph" / "ontology.md").read_text(encoding="utf-8"))  # line wrapping ignored
-CSU_HEADER = re.compile(r"^([A-Z]{2,4} \d{3}[A-Z0-9]{0,2}) .*Credits?: ")
+CSU_HEADER = re.compile(r"^([A-Z]{1,4} \d{3}[A-Z0-9]{0,2}) .*Credits?: ")
 
 
 def sample(site):
@@ -53,7 +53,7 @@ class OntologyTests(unittest.TestCase):
             "uoft": [d["title"].split(":")[0] for d in sample("uoft-artsci") if "/course/" in d["url"]],
             "mit": [mit_code(d["fields"]["courseNumber"]) for d in sample("mit-ocw") if "courseNumber" in d.get("fields", {})],
         }
-        self.assertEqual((7446, 443, 118), tuple(len(codes[k]) for k in ["csu", "uoft", "mit"]))
+        self.assertEqual((7729, 443, 118), tuple(len(codes[k]) for k in ["csu", "uoft", "mit"]))
         for institution, values in codes.items():
             self.assertEqual([], [c for c in values if not patterns[institution].match(c)], institution)
 

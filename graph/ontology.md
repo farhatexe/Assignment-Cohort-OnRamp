@@ -81,11 +81,11 @@ A course is identified by **institution + normalized code**, never by its title.
 
 | Institution | Normalized code | Pattern | Examples |
 |---|---|---|---|
-| CSU | Upper case, one space between subject and number | `^[A-Z]{2,4} \d{3}[A-Z0-9]{0,2}$` | `cs320`, `CS-320` → `CS 320` |
+| CSU | Upper case, one space between subject and number | `^[A-Z]{1,4} \d{3}[A-Z0-9]{0,2}$` | `cs320`, `CS-320` → `CS 320`; one-letter subjects too: `E 140` (English) |
 | Toronto | Upper case, no spaces; the campus suffix is part of the code | `^[A-Z]{3}[A-D0-9]\d{2}[HY]\d$` | `csc 311 h1` → `CSC311H1` |
 | MIT | Upper case; a note in brackets is removed | `^[A-Z0-9]{1,4}\.[A-Z0-9-]{1,8}$` | `14.310x` → `14.310X`; `18.650 (formerly 18.443)` → `18.650` |
 
-All 7,446 CSU codes, 443 Toronto codes and 118 MIT numbers in the crawl match their pattern
+All 7,729 CSU codes, 443 Toronto codes and 118 MIT numbers in the crawl match their pattern
 (checked when this document was written).
 
 **Rules that prevent unsafe merges:**
@@ -147,10 +147,10 @@ Thermodynamics · Topology and Geometry · Urban Studies
 
 | | CSU | Toronto | MIT |
 |---|---:|---:|---:|
-| Course records | 7,446 | 443 pages | 118 pages |
-| …with prerequisites | 4,030 | 313 (+83 corequisites, 90 recommended) | – |
-| …with an exclusion | 1,261 | 233 | – |
-| …cross-listed ("Also Offered As") | 419 | – | – |
+| Course records | 7,729 | 443 pages | 118 pages |
+| …with prerequisites | 4,174 | 313 (+83 corequisites, 90 recommended) | – |
+| …with an exclusion | 1,280 | 233 | – |
+| …cross-listed ("Also Offered As") | 429 | – | – |
 | …with a previous number | – | 77 | 1 |
 | …with a breadth category | – | 404 | – |
 

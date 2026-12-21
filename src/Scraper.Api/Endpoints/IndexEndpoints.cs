@@ -25,7 +25,7 @@ public static class IndexEndpoints
             .ProducesProblem(StatusCodes.Status501NotImplemented);
 
         group.MapPost("/rebuild", RebuildAsync)
-            .WithSummary("Queue an index job for every document whose current version is not indexed yet (optionally one site)")
+            .WithSummary("Queue an index job for every document whose current version is not indexed yet (optionally one site). force=true re-indexes every document, for example after a chunking change; unchanged chunks reuse cached embeddings")
             .Produces<RebuildResponse>(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status501NotImplemented);
@@ -76,7 +76,7 @@ public static class IndexEndpoints
     }
 
     private static async Task<IResult> RebuildAsync(
-        ScraperDbContext db, IConfiguration config, IOptions<IndexingOptions> indexing, IIndexPublisher publisher, CancellationToken ct, string? site = null)
+        ScraperDbContext db, IConfiguration config, IOptions<IndexingOptions> indexing, IIndexPublisher publisher, CancellationToken ct, string? site = null, bool force = false)
     {
         if (DatabaseSetup.GetProvider(config) != DatabaseProvider.PostgreSql)
         {
@@ -95,7 +95,8 @@ public static class IndexEndpoints
         // Not removed, and some setting has no index of the current version;
         // or removed, with chunks still current (their job retires them).
         var jobs = await documents
-            .Where(d => (!d.IsRemoved && db.DocumentIndexes.Count(i => i.DocumentId == d.Id && i.Version >= d.Version && settings.Contains(i.Setting)) < settings.Count)
+            .Where(d => (force && !d.IsRemoved)
+                || (!d.IsRemoved && db.DocumentIndexes.Count(i => i.DocumentId == d.Id && i.Version >= d.Version && settings.Contains(i.Setting)) < settings.Count)
                 || (d.IsRemoved && db.Chunks.Any(c => c.DocumentId == d.Id && c.IsCurrent)))
             .OrderBy(d => d.SiteKey).ThenBy(d => d.Url)
             .Select(d => new
@@ -110,7 +111,7 @@ public static class IndexEndpoints
 
         foreach (var d in jobs)
         {
-            await publisher.PublishAsync(new IndexJob(d.Id, d.Version, d.CrawlId, d.SiteKey, d.Url), ct: ct);
+            await publisher.PublishAsync(new IndexJob(d.Id, d.Version, d.CrawlId, d.SiteKey, d.Url, Force: force), ct: ct);
         }
 
         return Results.Accepted("/index/status", new RebuildResponse(jobs.Count));

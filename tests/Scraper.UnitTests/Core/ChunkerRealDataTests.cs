@@ -14,7 +14,7 @@ namespace Scraper.UnitTests.Core;
 public sealed partial class ChunkerRealDataTests(ITestOutputHelper output)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly Regex CsuCourse = new(@"^[A-Z]{2,4} \d{3}[A-Z]{0,2} .*Credits?: ");
+    private static readonly Regex CsuCourse = new(@"^[A-Z]{1,4} \d{3}[A-Z0-9]{0,2} .*Credits?: ");
 
     public static TheoryData<string, string> Cases => new()
     {

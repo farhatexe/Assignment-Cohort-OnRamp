@@ -55,7 +55,7 @@ public sealed class DocumentIndexer(
         }
 
         var settings = options.Value.Settings.Select(ChunkingOptions.ByName).ToList();
-        var pending = await PendingAsync(document, settings, ct);
+        var pending = job.Force ? settings : await PendingAsync(document, settings, ct);
         if (pending.Count == 0)
         {
             return IndexResult.Skipped($"v{document.Version} already indexed");
@@ -77,12 +77,13 @@ public sealed class DocumentIndexer(
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await LockAsync(document.Id, ct);
 
-            // Checked again under the lock: another worker may have indexed this version meanwhile.
+            // Checked again under the lock: another worker may have indexed this version meanwhile
+            // (a forced job writes anyway: it exists to re-chunk a version that is already indexed).
             var current = await db.DocumentIndexes.Where(i => i.DocumentId == document.Id).ToDictionaryAsync(i => i.Setting, StringComparer.Ordinal, ct);
             var now = DateTimeOffset.UtcNow;
             foreach (var (setting, list) in chunks)
             {
-                if (current.TryGetValue(setting, out var index) && index.Version >= document.Version)
+                if (current.TryGetValue(setting, out var index) && index.Version >= document.Version && !job.Force)
                 {
                     continue;
                 }

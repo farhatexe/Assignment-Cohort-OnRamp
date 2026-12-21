@@ -16,7 +16,7 @@ namespace Scraper.IntegrationTests.Indexing;
 /// <summary>Store a page version and index it, as a crawl and an index job would.</summary>
 internal static class IndexingHelpers
 {
-    public const string CsuPattern = @"^[A-Z]{2,4} \d{3}[A-Z]{0,2} .*Credits?: ";
+    public const string CsuPattern = @"^[A-Z]{1,4} \d{3}[A-Z0-9]{0,2} .*Credits?: ";
 
     public static async Task<(Guid Id, int Version)> SaveAsync(DatabaseFixture fixture, string site, string url, string html)
     {
@@ -30,7 +30,7 @@ internal static class IndexingHelpers
         return (result.DocumentId ?? throw new InvalidOperationException("no document"), result.Version);
     }
 
-    public static async Task<IndexResult> IndexAsync(DatabaseFixture fixture, string site, Guid documentId, IEmbeddingModel embedding)
+    public static async Task<IndexResult> IndexAsync(DatabaseFixture fixture, string site, Guid documentId, IEmbeddingModel embedding, bool force = false)
     {
         await using var db = fixture.CreateContext();
         var sites = new SiteCatalog([new SiteDefinition
@@ -41,7 +41,7 @@ internal static class IndexingHelpers
             ChunkStartPattern = CsuPattern,
         }]);
         var indexer = new DocumentIndexer(db, new TestModels(embedding), sites, Options.Create(new IndexingOptions { Enabled = true }), NullLogger<DocumentIndexer>.Instance);
-        return await indexer.IndexAsync(new IndexJob(documentId, 0, Guid.Empty, site, "unused"), default);
+        return await indexer.IndexAsync(new IndexJob(documentId, 0, Guid.Empty, site, "unused", Force: force), default);
     }
 }
 

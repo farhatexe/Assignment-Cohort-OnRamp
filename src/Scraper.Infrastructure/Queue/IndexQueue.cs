@@ -18,5 +18,5 @@ public sealed class IndexQueue(RabbitMqConnection connection) : MessageQueue<Ind
     public static readonly string JobsQueue = QueueTopology.Index.JobsQueue;
     public static readonly string PoisonQueue = QueueTopology.Index.PoisonQueue;
 
-    protected override string MessageId(IndexJob job) => $"{job.DocumentId:N}:v{job.Version}:{job.Attempt}";
+    protected override string MessageId(IndexJob job) => $"{job.DocumentId:N}:v{job.Version}:{job.Attempt}{(job.Force ? ":force" : string.Empty)}";
 }

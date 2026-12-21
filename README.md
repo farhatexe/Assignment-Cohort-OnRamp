@@ -224,7 +224,7 @@ To use the API: `POST /auth/token` with `{"userName":"admin","password":"..."}` 
 | `POST /dlq/{id}/retry` | admin | Send a failed job back to the queue |
 | `GET /ai/usage` | admin | Phase 2 model calls, tokens and cost in USD, per role and model |
 | `GET /index/status` | admin | Phase 2 index progress: documents indexed and current chunks per site and chunking setting |
-| `POST /index/rebuild` | admin | Phase 2: queue an index job for every document whose current version is not indexed |
+| `POST /index/rebuild?site=&force=` | admin | Phase 2: queue an index job for every document whose current version is not indexed; `force=true` re-indexes all (after a chunking change) |
 
 ## 7. Tests
 

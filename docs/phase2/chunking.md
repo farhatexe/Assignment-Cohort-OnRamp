@@ -51,12 +51,18 @@ Sizes on the crawled pages (tokens estimated at 4 characters each; from
 
 | Site | Pages | `small` chunks | median / p95 tokens | `large` chunks | median / p95 tokens |
 |---|---|---|---|---|---|
-| CSU (7,446 courses) | 144 | 7,602 | 100 / 196 | 1,365 | 740 / 793 |
+| CSU (7,729 courses) | 144 | 7,787 | 99 / 187 | 1,368 | 740 / 793 |
 | Toronto | 475 | 1,103 | 206 / 284 | 677 | 196 / 782 |
 | MIT OCW | 200 | 482 | 252 / 297 | 210 | 494 / 777 |
 | Test site | 624 | 624 | 86 / 88 | 624 | 86 / 88 |
 
 ## Known limits
+
+- **Fixed on 2026-12-21:** the CSU record pattern first required a 2–4 letter subject, so the
+  283 courses of the one-letter subjects `E` (English), `D` (Dance) and `F` (Forest & Rangeland Stewardship) were not
+  split into records. The pattern is now `^[A-Z]{1,4} \d{3}[A-Z0-9]{0,2} .*Credits?: `, and
+  `POST /index/rebuild?site=csu-catalog&force=true` re-chunked the CSU pages. Unchanged chunks
+  reused their cached embeddings.
 
 - An MIT page starts with one long navigation paragraph ("Browse Course Material Course
   Info ...") that the Phase 1 content selector keeps. It becomes one noisy chunk per page.

@@ -306,6 +306,21 @@ public sealed class ApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Rebuild_with_force_queues_documents_that_are_already_indexed()
+    {
+        var site = "f" + Guid.NewGuid().ToString("N")[..8];
+        var result = await SaveAsync($"https://{site}.example/page", "<h1>Indexed</h1><p>Already indexed text.</p>", site: site);
+        await api.WithScopeAsync(sp => sp.GetRequiredService<Scraper.Infrastructure.Indexing.DocumentIndexer>()
+            .IndexAsync(new Scraper.Core.Indexing.IndexJob(result.DocumentId!.Value, result.Version, Guid.Empty, site, "unused"), default));
+        var admin = await api.ClientAsync("admin");
+
+        var normal = await (await admin.PostAsync($"/index/rebuild?site={site}", null)).Content.ReadFromJsonAsync<RebuildResponse>(Json);
+        var forced = await (await admin.PostAsync($"/index/rebuild?site={site}&force=true", null)).Content.ReadFromJsonAsync<RebuildResponse>(Json);
+
+        Assert.Equal((0, 1), (normal!.Queued, forced!.Queued));
+    }
+
+    [Fact]
     public async Task Hybrid_search_returns_chunks_with_scores_and_validates_its_input()
     {
         var tag = "h" + Guid.NewGuid().ToString("N")[..8];

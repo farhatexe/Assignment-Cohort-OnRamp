@@ -69,7 +69,7 @@ they store versions. To index what was crawled before, or to catch up after a fa
 
 | Endpoint (admin) | Does |
 |---|---|
-| `POST /index/rebuild` (optional `?site=`) | Queues a job for every document whose current version is not indexed |
+| `POST /index/rebuild` (optional `?site=`, `&force=true`) | Queues a job for every document whose current version is not indexed. With `force=true`, every document is re-indexed (after a chunking change); unchanged chunks reuse their cached embeddings |
 | `GET /index/status` | Documents, indexed documents and current chunks per site and setting, cache size, queue |
 
 | Setting | Default |
