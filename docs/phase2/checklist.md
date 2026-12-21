@@ -141,8 +141,8 @@ string" gap does not apply.
 | C8 | Plain PostgreSQL tables: nodes, edges, aliases, evidence | Done (M11: [graph.md](graph.md)) |
 | C9 | Traversal with `WITH RECURSIVE` | Done (M11: `GraphQueries`) |
 | C10 | Updates: new version removes old evidence, re-extracts, deletes edges no page supports | Done (M11: the graph is rebuilt from current facts; tested) |
-| C11 | Graph retrieval: find the question's entities, traverse at least 2 hops, give the LLM facts + their chunks | To do |
-| C12 | Answers cite source URLs; the API returns the subgraph it used | To do |
+| C11 | Graph retrieval: find the question's entities, traverse at least 2 hops, give the LLM facts + their chunks | Done (M12: [graph-retrieval.md](graph-retrieval.md)) |
+| C12 | Answers cite source URLs; the API returns the subgraph it used | Done (M12: `graph` in the answer) |
 | C13 | Part B run in both modes (hybrid RAG, GraphRAG), compared per category; explain if GraphRAG does not win multi-hop | To do |
 | C+ | Bonus: Phase 1 link table as extra edges, effect on retrieval (4) | To do |
 
@@ -151,7 +151,7 @@ string" gap does not apply.
 | # | Requirement | Status |
 |---|---|---|
 | U1 | `GET /search/hybrid?q=` with scores | Done (M5) |
-| U2 | `POST /ask` with `mode` = `rag` or `graph`: answer with citations (URL and snippet) | Doing: `rag` done (M6), `graph` in M12 |
+| U2 | `POST /ask` with `mode` = `rag` or `graph`: answer with citations (URL and snippet) | Done (`rag` M6, `graph` M12) |
 | U3 | `GET /graph/nodes/{id}/neighbors?depth=` | Done (M11, with `types`, `direction`, evidence) |
 | U4 | Same authentication as Phase 1; all endpoints in Swagger | To do |
 | U5 | Ask page: question box, answer with numbered citations that open the source page; RAG / GraphRAG toggle | To do |

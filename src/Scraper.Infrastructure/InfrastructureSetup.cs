@@ -63,6 +63,7 @@ public static class InfrastructureSetup
         services.AddScoped<CrawlCoordinator>();
         services.AddScoped<DocumentIndexer>();
         services.AddScoped<Retrieval.HybridSearch>();
+        services.AddScoped<Retrieval.GraphRetriever>();
         services.AddScoped<Answering.AnswerService>();
         services.AddScoped<Graph.GraphExtractor>();
         services.AddScoped<Graph.GraphBuilder>();

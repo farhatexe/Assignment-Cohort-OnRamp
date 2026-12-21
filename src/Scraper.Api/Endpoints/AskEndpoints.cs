@@ -9,7 +9,7 @@ using Scraper.Infrastructure.Indexing;
 namespace Scraper.Api.Endpoints;
 
 /// <param name="Question">The question, 1-1000 characters.</param>
-/// <param name="Mode">"rag" (default): hybrid retrieval over chunks. "graph": GraphRAG (M12, not built yet).</param>
+/// <param name="Mode">"rag" (default): hybrid retrieval over chunks. "graph": GraphRAG, the question's entities and a two-hop walk of the knowledge graph; the answer includes the subgraph used.</param>
 /// <param name="Site">Only this site's pages; empty for all sites.</param>
 /// <param name="Setting">Chunking setting: "small" (default) or "large".</param>
 /// <param name="TopK">How many chunks the model sees (1-20, default 8).</param>
@@ -90,15 +90,9 @@ public static class AskEndpoints
             return Results.ValidationProblem(errors);
         }
 
-        if (mode == "graph")
-        {
-            return Results.Problem("Graph mode (GraphRAG) is not built yet; it arrives in module M12. Use mode rag.",
-                statusCode: StatusCodes.Status501NotImplemented, title: "Not built yet");
-        }
-
         try
         {
-            var query = new AskQuery(request.Question!.Trim(), string.IsNullOrWhiteSpace(request.Site) ? null : request.Site.Trim(), setting, topK);
+            var query = new AskQuery(request.Question!.Trim(), string.IsNullOrWhiteSpace(request.Site) ? null : request.Site.Trim(), setting, topK, mode);
             return Results.Ok(await answers.AskAsync(query, ct));
         }
         catch (AnswerUnavailableException ex)

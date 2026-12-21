@@ -5,13 +5,21 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Scraper.Core.Ai;
+using Scraper.Infrastructure.Graph;
 using Scraper.Infrastructure.Retrieval;
 
 namespace Scraper.Infrastructure.Answering;
 
-/// <param name="Setting">Chunking setting to retrieve from ("small" or "large").</param>
+/// <param name="Setting">Chunking setting to retrieve from ("small" or "large"). Graph mode always uses "small": the graph's evidence points at small chunks.</param>
 /// <param name="TopK">How many chunks the model sees.</param>
-public sealed record AskQuery(string Question, string? Site, string Setting, int TopK);
+/// <param name="Mode">"rag" (hybrid retrieval) or "graph" (GraphRAG).</param>
+public sealed record AskQuery(string Question, string? Site, string Setting, int TopK, string Mode = "rag");
+
+/// <summary>Graph mode: what the answer was built from (the subgraph the API returns, C12).</summary>
+/// <param name="Seeds">The entities found in the question.</param>
+/// <param name="Facts">The facts the model was shown, with the source numbers that state them.</param>
+public sealed record GraphAnswerContext(
+    IReadOnlyList<GraphSeed> Seeds, IReadOnlyList<GraphFactLine> Facts, IReadOnlyList<GraphNodeView> Nodes, IReadOnlyList<GraphEdgeView> Edges);
 
 /// <summary>One numbered citation: the exact source page and the passage that supports a claim.</summary>
 /// <param name="Snippet">The quote, checked to appear in the chunk.</param>
@@ -40,7 +48,8 @@ public sealed record Answer(
     int DroppedClaims,
     IReadOnlyList<RetrievedChunk> Retrieved,
     string? Model,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    GraphAnswerContext? Graph = null);
 
 /// <summary>The answer model failed or answered with something that is not the expected JSON.</summary>
 public sealed class AnswerUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
@@ -52,8 +61,12 @@ public sealed class AnswerUnavailableException(string message, Exception? inner 
 ///      a source number and a quote copied from that source (structured output, prompts in Prompts/).
 ///   3. The citations are checked here, not trusted: a source that was not retrieved, or a quote that
 ///      is not in that source, is removed. A claim with no citation left is dropped. Nothing left: refusal.
+///
+/// Mode "graph" (GraphRAG, M12) changes step 1 only: <see cref="GraphRetriever"/> finds the question's
+/// entities, walks the graph, and gives the facts and the chunks that are their evidence. The model
+/// still cites chunks, checked the same way, so both modes are held to the same standard.
 /// </summary>
-public sealed partial class AnswerService(HybridSearch search, IModels models, ILogger<AnswerService> logger)
+public sealed partial class AnswerService(HybridSearch search, IModels models, ILogger<AnswerService> logger, GraphRetriever? graph = null)
 {
     public const string Refusal = "The sources do not say.";
 
@@ -64,6 +77,7 @@ public sealed partial class AnswerService(HybridSearch search, IModels models, I
 
     private static readonly string SystemPrompt = LoadPrompt("answer.system.md");
     private static readonly string UserPrompt = LoadPrompt("answer.user.md");
+    private static readonly string GraphUserPrompt = LoadPrompt("answer.graph.user.md");
 
     /// <summary>The JSON the model must return (structured output).</summary>
     public static readonly JsonElement Schema = JsonDocument.Parse("""
@@ -102,14 +116,30 @@ public sealed partial class AnswerService(HybridSearch search, IModels models, I
 
     public async Task<Answer> AskAsync(AskQuery query, CancellationToken ct)
     {
-        var found = await search.SearchAsync(new HybridQuery(query.Question, query.Site, query.Setting, query.TopK * 3), ct);
-        var chunks = SelectChunks(found.Items, query.TopK);
-        var retrieved = chunks.Select((c, i) => new RetrievedChunk(i + 1, c.ChunkId, c.Url, c.Site, c.Title, c.Score)).ToList();
-        var warnings = found.Warnings.ToList();
+        List<HybridHit> chunks;
+        List<string> warnings;
+        GraphAnswerContext? context = null;
+        string prompt;
+        if (query.Mode == "graph")
+        {
+            var found = await (graph ?? throw new InvalidOperationException("Graph mode needs the graph retriever")).RetrieveAsync(query.Question, query.Site, query.TopK, ct);
+            chunks = [.. found.Chunks];
+            warnings = [.. found.Warnings];
+            context = new GraphAnswerContext(found.Seeds, found.Facts, found.Nodes, found.Edges);
+            prompt = BuildGraphPrompt(query.Question, chunks, found.Facts);
+        }
+        else
+        {
+            var found = await search.SearchAsync(new HybridQuery(query.Question, query.Site, query.Setting, query.TopK * 3), ct);
+            chunks = SelectChunks(found.Items, query.TopK);
+            warnings = [.. found.Warnings];
+            prompt = BuildPrompt(query.Question, chunks);
+        }
 
+        var retrieved = chunks.Select((c, i) => new RetrievedChunk(i + 1, c.ChunkId, c.Url, c.Site, c.Title, c.Score)).ToList();
         if (chunks.Count == 0)
         {
-            return RefusalAnswer(query, retrieved, null, warnings, 0, 0, null);
+            return RefusalAnswer(query, retrieved, null, warnings, 0, 0, null) with { Graph = context };
         }
 
         var model = models.Chat(ModelRole.Answer);
@@ -117,7 +147,7 @@ public sealed partial class AnswerService(HybridSearch search, IModels models, I
         try
         {
             response = await model.CompleteAsync(
-                new ChatRequest(SystemPrompt, BuildPrompt(query.Question, chunks), "ask") { JsonSchema = Schema, MaxTokens = 16_000 }, ct);
+                new ChatRequest(SystemPrompt, prompt, "ask") { JsonSchema = Schema, MaxTokens = 16_000 }, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -127,7 +157,7 @@ public sealed partial class AnswerService(HybridSearch search, IModels models, I
         if (response.Refused)
         {
             warnings.Add("The model declined to answer this question.");
-            return RefusalAnswer(query, retrieved, response.Model, warnings, 0, 0, null);
+            return RefusalAnswer(query, retrieved, response.Model, warnings, 0, 0, null) with { Graph = context };
         }
 
         ModelAnswer parsed;
@@ -142,7 +172,7 @@ public sealed partial class AnswerService(HybridSearch search, IModels models, I
                 response.Truncated ? "The model's answer was cut off (max_tokens)." : "The model's answer was not the expected JSON.", ex);
         }
 
-        return Check(query, parsed, chunks, retrieved, response.Model, warnings);
+        return Check(query, parsed, chunks, retrieved, response.Model, warnings) with { Graph = context };
     }
 
     /// <summary>
@@ -235,15 +265,30 @@ public sealed partial class AnswerService(HybridSearch search, IModels models, I
         }
 
         var text = string.Join(" ", claims.Select(c => $"{c.Text} {string.Concat(c.Citations.Select(n => $"[{n}]"))}"));
-        return new Answer(query.Question, "rag", true, text, claims, citations, missing, removed, dropped, retrieved, model, warnings);
+        return new Answer(query.Question, query.Mode, true, text, claims, citations, missing, removed, dropped, retrieved, model, warnings);
     }
 
     private static Answer RefusalAnswer(
         AskQuery query, List<RetrievedChunk> retrieved, string? model, List<string> warnings, int removed, int dropped, string? missing) =>
-        new(query.Question, "rag", false, Refusal, [], [], missing, removed, dropped, retrieved, model, warnings);
+        new(query.Question, query.Mode, false, Refusal, [], [], missing, removed, dropped, retrieved, model, warnings);
+
+    /// <summary>Graph mode: the numbered sources, then the graph facts with their source numbers, then the question.</summary>
+    public static string BuildGraphPrompt(string question, IReadOnlyList<HybridHit> chunks, IReadOnlyList<GraphFactLine> facts)
+    {
+        var lines = string.Join("\n", facts.Select(f =>
+            $"[F{f.Number}] {f.Text} (sources: {(f.Sources.Count == 0 ? "none shown" : string.Join(", ", f.Sources))})"));
+        var safeFacts = GraphTag().Replace(SourcesTag().Replace(lines, "< /sources>"), "< /graph>");
+        return GraphUserPrompt
+            .Replace("{{sources}}", Sources(chunks), StringComparison.Ordinal)
+            .Replace("{{facts}}", safeFacts.Length == 0 ? "(no facts)" : safeFacts, StringComparison.Ordinal)
+            .Replace("{{question}}", question.Trim(), StringComparison.Ordinal);
+    }
 
     /// <summary>The numbered sources inside &lt;sources&gt;, then the question.</summary>
-    public static string BuildPrompt(string question, IReadOnlyList<HybridHit> chunks)
+    public static string BuildPrompt(string question, IReadOnlyList<HybridHit> chunks) =>
+        UserPrompt.Replace("{{sources}}", Sources(chunks), StringComparison.Ordinal).Replace("{{question}}", question.Trim(), StringComparison.Ordinal);
+
+    private static string Sources(IReadOnlyList<HybridHit> chunks)
     {
         var sources = new StringBuilder();
         for (var i = 0; i < chunks.Count; i++)
@@ -253,9 +298,8 @@ public sealed partial class AnswerService(HybridSearch search, IModels models, I
             sources.Append(CultureInfo.InvariantCulture, $"[{i + 1}] {c.Title}{heading}\nURL: {c.Url}\nSite: {c.Site}\n{c.Text}\n\n");
         }
 
-        // A page cannot close the sources block and pose as instructions.
-        var safe = SourcesTag().Replace(sources.ToString().TrimEnd(), "< /sources>");
-        return UserPrompt.Replace("{{sources}}", safe, StringComparison.Ordinal).Replace("{{question}}", question.Trim(), StringComparison.Ordinal);
+        // A page cannot close the sources block (or the graph block) and pose as instructions.
+        return GraphTag().Replace(SourcesTag().Replace(sources.ToString().TrimEnd(), "< /sources>"), "< /graph>");
     }
 
     /// <summary>Case, spacing and typographic quotes and dashes do not matter when checking a quote.</summary>
@@ -280,6 +324,9 @@ public sealed partial class AnswerService(HybridSearch search, IModels models, I
 
     [GeneratedRegex("</\\s*sources\\s*>", RegexOptions.IgnoreCase)]
     private static partial Regex SourcesTag();
+
+    [GeneratedRegex("</\\s*graph\\s*>", RegexOptions.IgnoreCase)]
+    private static partial Regex GraphTag();
 
     private sealed record ModelAnswer(bool Answerable, List<ModelClaim>? Claims, string? Missing);
 

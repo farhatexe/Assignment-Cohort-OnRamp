@@ -438,8 +438,9 @@ public sealed class ApiTests(ApiFixture api)
         var errors = (await bad.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
         Assert.All(new[] { "question", "mode", "setting", "topK" }, key => Assert.True(errors.TryGetProperty(key, out _), key));
 
-        var graph = await viewer.PostAsJsonAsync("/ask", new { question = "anything", mode = "graph" });
-        Assert.Equal(HttpStatusCode.NotImplemented, graph.StatusCode);
+        var graph = await (await viewer.PostAsJsonAsync("/ask", new { question = "anything", mode = "graph", site = "books" })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(("graph", false), (graph.GetProperty("mode").GetString(), graph.GetProperty("answerable").GetBoolean()));
+        Assert.Equal(JsonValueKind.Array, graph.GetProperty("graph").GetProperty("seeds").ValueKind); // the subgraph used (here: none)
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await (await api.ClientAsync()).PostAsJsonAsync("/ask", new { question = "x" })).StatusCode);
     }
