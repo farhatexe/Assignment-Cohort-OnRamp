@@ -105,7 +105,8 @@ All 7,729 CSU codes, 443 Toronto codes and 118 MIT numbers in the crawl match th
 **Aliases.** Every form a node was written in is kept as an alias, for example `CS165`,
 `CS 165`, the title `CS2--Data Structures`, and CSU's subject name `Chemistry`. Questions are
 matched against keys and aliases. Each merge records the rule that made it, so it can be audited
-and undone (hand check of 20 merges: M10).
+and undone (hand check of 20 merges: M10). Institutions also have fixed short names
+(`aliases` in `ontology.json`): `CSU`, `Toronto`, `U of T`, `MIT`, `OCW`, ...
 
 **Topics** match the closed list exactly, ignoring case and spacing: `machine learning` matches
 nothing, because the list says `Artificial Intelligence`. MIT's flattened topic lines are split

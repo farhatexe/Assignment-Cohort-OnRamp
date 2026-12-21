@@ -36,9 +36,10 @@ public sealed record CourseRecord
 
     public IReadOnlyList<string> TermsOffered { get; init; } = [];
 
-    public required string DepartmentKey { get; init; }
+    /// <summary>Null when the page names no department (four MIT "RES." resource pages): no placeholder node is made.</summary>
+    public string? DepartmentKey { get; init; }
 
-    public required string DepartmentName { get; init; }
+    public string? DepartmentName { get; init; }
 
     public string? DepartmentCode { get; init; }
 
@@ -343,7 +344,6 @@ public static partial class CourseRecords
             previous.Add((old, number));
         }
 
-        department ??= "Unknown";
         return new CourseRecord
         {
             Institution = "mit",
@@ -353,7 +353,7 @@ public static partial class CourseRecords
             Header = number,
             Term = term,
             Level = parts.Length > 2 ? parts[2] : null,
-            DepartmentKey = $"mit:{Ontology.Slug(department)}",
+            DepartmentKey = department is null ? null : $"mit:{Ontology.Slug(department)}",
             DepartmentName = department,
             PageTopics = topics,
             PreviousCodes = previous,

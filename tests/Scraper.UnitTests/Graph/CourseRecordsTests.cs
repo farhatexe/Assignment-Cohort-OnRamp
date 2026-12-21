@@ -84,7 +84,7 @@ public sealed class CourseRecordsTests
         Assert.All(all, f => Assert.True(
             f.Kind == GraphFact.Node ? ontology.NodeTypes.Contains(f.Type) : ontology.EdgeTypes.ContainsKey(f.Type), f.Type));
         Assert.Equal(7440 + 443 + 118, all.Count(f => f.Type == "Course"));
-        Assert.Equal(all.Count(f => f.Type == "Course"), all.Count(f => f.Type == "IN_DEPARTMENT"));
+        Assert.Equal(all.Count(f => f.Type == "Course") - 4, all.Count(f => f.Type == "IN_DEPARTMENT")); // four MIT RES. pages name no department
         Assert.Equal(77, all.Where(f => f.Type == "REPLACES" && f.From.StartsWith("uoft:", StringComparison.Ordinal)).Select(f => f.From).Distinct().Count());
     }
 }

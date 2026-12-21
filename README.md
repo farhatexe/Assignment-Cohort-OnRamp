@@ -31,7 +31,8 @@ compared with. Plan and checklist: [docs/phase2/checklist.md](docs/phase2/checkl
 why both: [docs/phase2/vector-vs-graph-rag.md](docs/phase2/vector-vs-graph-rag.md) ·
 evaluation questions: [docs/phase2/evaluation.md](docs/phase2/evaluation.md) ·
 graph ontology: [graph/ontology.md](graph/ontology.md) ·
-graph extraction: [docs/phase2/extraction.md](docs/phase2/extraction.md).
+graph extraction: [docs/phase2/extraction.md](docs/phase2/extraction.md) ·
+entity resolution: [docs/phase2/entity-resolution.md](docs/phase2/entity-resolution.md).
 
 ---
 

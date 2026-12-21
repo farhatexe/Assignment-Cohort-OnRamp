@@ -39,7 +39,7 @@ public sealed partial class GraphExtractor(
     ScraperDbContext db, IModels models, IOptions<ExtractionOptions> options, ILogger<GraphExtractor> logger)
 {
     /// <summary>Changes whenever the rules that read records change, so their facts are written again.</summary>
-    public const string RulesVersion = "rules-1";
+    public const string RulesVersion = "rules-2"; // rules-2: no placeholder department for pages that name none
 
     public const string Operation = "extract";
     public const string SmallSetting = "small";

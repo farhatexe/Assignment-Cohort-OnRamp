@@ -42,8 +42,11 @@ public static class RuleFacts
             facts.Add(new GraphFact(GraphFact.Edge, type, from, to, new Dictionary<string, object?>(), span, GraphFact.Rules));
 
         Node("Institution", institution.Key, new() { ["name"] = institution.Name }, null);
-        Node("Department", record.DepartmentKey, new() { ["name"] = record.DepartmentName, ["code"] = record.DepartmentCode }, null);
-        Edge("PART_OF", record.DepartmentKey, institution.Key, null);
+        if (record.DepartmentKey is not null)
+        {
+            Node("Department", record.DepartmentKey, new() { ["name"] = record.DepartmentName, ["code"] = record.DepartmentCode }, null);
+            Edge("PART_OF", record.DepartmentKey, institution.Key, null);
+        }
 
         var course = new Dictionary<string, object?>
         {
@@ -62,7 +65,10 @@ public static class RuleFacts
         }
 
         Node("Course", record.Key, course, record.Header);
-        Edge("IN_DEPARTMENT", record.Key, record.DepartmentKey, record.Header);
+        if (record.DepartmentKey is not null)
+        {
+            Edge("IN_DEPARTMENT", record.Key, record.DepartmentKey, record.Header);
+        }
 
         foreach (var (topic, line) in record.PageTopics)
         {

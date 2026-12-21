@@ -136,8 +136,8 @@ string" gap does not apply.
 | C3 | Extraction per chunk as queued jobs; JSON validated; invalid output rejected and logged | Done (M9: `extract` queue; one call per course record, which is one chunk on CSU; rejected items logged and stored with reasons) |
 | C4 | Selector fields reused instead of asking the LLM | Done (M9: codes, titles, credits, terms, departments, breadth, MIT topics come from the page) |
 | C5 | Provenance for every node and edge: chunk, document version, source URL, supporting text | Done (M9: `ExtractedFacts`) |
-| C6 | Entity resolution: normalized names, identity rules, aliases kept | To do |
-| C7 | 20 merges hand-checked; number correct reported | To do |
+| C6 | Entity resolution: normalized names, identity rules, aliases kept | Done (M10: `EntityResolver`, [entity-resolution.md](entity-resolution.md)) |
+| C7 | 20 merges hand-checked; number correct reported | Done on the structural facts (M10: 19/20, the wrong one fixed, then 20/20); re-run after the paid extraction |
 | C8 | Plain PostgreSQL tables: nodes, edges, aliases, evidence | To do |
 | C9 | Traversal with `WITH RECURSIVE` | To do |
 | C10 | Updates: new version removes old evidence, re-extracts, deletes edges no page supports | To do |

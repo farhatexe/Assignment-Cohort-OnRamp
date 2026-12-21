@@ -3,8 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace Scraper.Core.Graph;
 
-/// <summary>One institution of the ontology: the site it was crawled from and its course-code pattern.</summary>
-public sealed record InstitutionDef(string Key, string Name, string Site, Regex CodePattern);
+/// <summary>One institution of the ontology: the site it was crawled from, its course-code pattern and the short names questions use.</summary>
+public sealed record InstitutionDef(string Key, string Name, string Site, Regex CodePattern, IReadOnlyList<string> Aliases);
 
 /// <summary>A declared property of an edge type: its JSON type and, for strings, the allowed values.</summary>
 public sealed record PropertyDef(string Type, IReadOnlyList<string> Enum);
@@ -67,7 +67,8 @@ public sealed partial class Ontology
                 p.Name,
                 p.Value.GetProperty("name").GetString()!,
                 p.Value.GetProperty("site").GetString()!,
-                new Regex(p.Value.GetProperty("codePattern").GetString()!, RegexOptions.CultureInvariant)),
+                new Regex(p.Value.GetProperty("codePattern").GetString()!, RegexOptions.CultureInvariant),
+                p.Value.TryGetProperty("aliases", out var a) ? [.. a.EnumerateArray().Select(x => x.GetString()!)] : []),
             StringComparer.Ordinal);
         var nodeTypes = root.GetProperty("nodeTypes").EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         var edgeTypes = root.GetProperty("edgeTypes").EnumerateObject().ToDictionary(
