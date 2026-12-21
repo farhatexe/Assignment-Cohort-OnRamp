@@ -3,7 +3,7 @@
 Hybrid search (M5) fuses two lists, keyword and vector. Neither reads the question and a chunk
 **together**: keyword search counts shared words, and vector search compares two embeddings made
 separately. A **cross-encoder** reads the question and the chunk as one input and scores how well
-the chunk answers it. It judges relevance better, but it is too slow to run over 30,000 chunks, so
+the chunk answers it. It judges relevance better, but it is too slow to run over every chunk, so
 it only re-orders the few candidates hybrid search already found.
 
 ## Design

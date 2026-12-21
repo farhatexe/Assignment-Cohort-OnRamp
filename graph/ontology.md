@@ -36,7 +36,7 @@ When its page is indexed later, the same key fills in the rest.
 | `REQUIRES` | Course → Course | `kind`, `group`, `minGrade`, `concurrent` | Must (or should) be taken first | LLM |
 | `EXCLUDES` | Course → Course | – | Credit is not allowed for both | LLM |
 | `CROSS_LISTED_AS` | Course → Course | – | The same course offered under another code | LLM |
-| `REPLACES` | Course → Course | – | The course's earlier number | LLM |
+| `REPLACES` | Course → Course | – | The course's earlier number | Toronto: rules ("Previous Course Number"). Elsewhere: LLM |
 | `COVERS` | Course → Topic | – | The course teaches this topic | MIT: the page's topic list. CSU and Toronto: LLM, from the closed list |
 | `IN_DEPARTMENT` | Course → Department | – | | Rules (code prefix, selector field) |
 | `PART_OF` | Department → Institution | – | | Rules |

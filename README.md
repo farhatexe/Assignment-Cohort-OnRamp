@@ -24,10 +24,15 @@ Swagger ┘     │                └─ worker N ─┘
 | [docs/autoscaling.md](docs/autoscaling.md) | Optional autoscaler: workers follow the queue length |
 | [docs/compliance.md](docs/compliance.md) | robots.txt, rate limits, User-Agent, per-site notes |
 
-**Phase 2 (in progress): Track 1 — GraphRAG.** Questions in natural language, answered with
+**Phase 2: Track 1 — GraphRAG.** Questions in natural language, answered with
 citations to the source pages. A knowledge graph of courses and their prerequisites, extracted
 by an LLM, answers multi-hop questions; hybrid search (keywords + vectors) is the baseline it is
-compared with. Plan and checklist: [docs/phase2/checklist.md](docs/phase2/checklist.md) ·
+compared with. Built and tested; the paid model runs wait for approval.
+**Report: [docs/phase2/report.md](docs/phase2/report.md)** ·
+architecture: [docs/phase2/architecture.md](docs/phase2/architecture.md) ·
+demo script: [docs/phase2/demo.md](docs/phase2/demo.md) ·
+database dump: [docs/phase2/database-dump.md](docs/phase2/database-dump.md) ·
+plan and checklist: [docs/phase2/checklist.md](docs/phase2/checklist.md) ·
 why both: [docs/phase2/vector-vs-graph-rag.md](docs/phase2/vector-vs-graph-rag.md) ·
 evaluation questions: [docs/phase2/evaluation.md](docs/phase2/evaluation.md) ·
 graph ontology: [graph/ontology.md](graph/ontology.md) ·

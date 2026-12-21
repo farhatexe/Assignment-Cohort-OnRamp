@@ -104,7 +104,7 @@ string" gap does not apply.
 |---|---|---|
 | A1 | Structure-aware chunking (headings, blocks; one CSU course per chunk); never split a table row | Done (M3, [chunking.md](chunking.md)) |
 | A2 | Each chunk stores document ID, version, source URL, site, heading path, order, content hash | Done (M3, M4) |
-| A3 | Two chunking settings compared on the Part B questions | Doing (settings `small` and `large` defined in M3; compared in M7) |
+| A3 | Two chunking settings compared on the Part B questions | Done for retrieval (M16: `small` 100% / 69% Complete@5, `large` 92% / 62%; [chunking.md](chunking.md#result-on-the-30-questions-a3-small-is-the-default)); graded answers after the paid run |
 | A4 | Embeddings stored in pgvector; choice justified against one alternative | Done (M4, [indexing.md](indexing.md)) |
 | A5 | New page version: only that page is re-chunked and re-embedded; old chunks stop being retrieved | Done (M4) |
 | A6 | A failed re-index does not leave the page half indexed | Done (M4) |
@@ -161,14 +161,14 @@ string" gap does not apply.
 
 | # | Requirement | Status |
 |---|---|---|
-| R1 | Updated architecture diagram; one sequence diagram from URL to cited answer | To do |
-| R2 | Chunking choice and the comparison of two settings | To do |
-| R3 | Models, one alternative each, total cost | To do |
-| R4 | Ontology and merge-check results | To do |
+| R1 | Updated architecture diagram; one sequence diagram from URL to cited answer | Done (M16: [architecture.md](architecture.md)) |
+| R2 | Chunking choice and the comparison of two settings | Done for retrieval (M16: `small` chosen, [chunking.md](chunking.md), [report.md](report.md#2-chunking-r2)); answers after the paid run |
+| R3 | Models, one alternative each, total cost | Done (M16: [report.md](report.md#3-models-alternatives-cost-r3); $0 spent, about $11 estimated for the paid steps) |
+| R4 | Ontology and merge-check results | Done (M16: [report.md](report.md#4-ontology-and-the-merge-check-r4); merge check to repeat after the paid extraction) |
 | R5 | Evaluation results per category; RAG vs GraphRAG; three failures examined | Doing (M14): retrieval results and three failures examined; answer results after the paid runs |
-| R6 | Prompt templates in the repository | To do |
-| R7 | Database dump | To do |
-| R8 | Video (≤ 10 min): single-fact, multi-source and multi-hop questions with citations, a refusal, a changed page updating the answer, the graph view, the evaluation results | To do (you record it) |
+| R6 | Prompt templates in the repository | Done (`src/Scraper.Infrastructure/Prompts/`, the judge in `eval/run_eval.py`; listed in [report.md](report.md#6-prompts-r6)) |
+| R7 | Database dump | Done (M16: `scripts/dump-db.sh`, restore tested, [database-dump.md](database-dump.md)); final dump after the paid runs |
+| R8 | Video (≤ 10 min): single-fact, multi-source and multi-hop questions with citations, a refusal, a changed page updating the answer, the graph view, the evaluation results | Script ready ([demo.md](demo.md)); you record it |
 
 ### Tests (from the agent prompt)
 

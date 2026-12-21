@@ -56,6 +56,31 @@ Sizes on the crawled pages (tokens estimated at 4 characters each; from
 | MIT OCW | 200 | 482 | 252 / 297 | 210 | 494 / 777 |
 | Test site | 624 | 624 | 86 / 88 | 624 | 86 / 88 |
 
+## Result on the 30 questions (A3): `small` is the default
+
+Retrieval only, free (`eval/results/small/`, `eval/results/large/`). Complete@5 means every
+expected page is among the top 5 chunks.
+
+| Category | Recall@5 `small` | Recall@5 `large` | Complete@5 `small` | Complete@5 `large` |
+|---|---:|---:|---:|---:|
+| single fact (10) | 100% | 90% | 100% | 90% |
+| multi-source (6) | 100% | 100% | 17% | 17% |
+| multi-hop (8) | 100% | 88% | 62% | 50% |
+| listing (2) | 100% | 100% | 100% | 100% |
+| **overall (26)** | **100%** | 92% | **69%** | 62% |
+
+`large` loses three questions, always for the same reason. A large chunk packs many CSU courses,
+or a whole page of Toronto's course search listing, into one text. That chunk matches almost any
+course question a little, and it crowds out the course's own page:
+- sf03: CSC110Y1's page is beaten by listing pages;
+- mh01: five CSU chunks fill the top 5;
+- mh05: STA314H1 is found, CSC311H1 is not.
+
+`small` keeps one course per chunk, so the course's own record wins.
+
+**Choice: `small`** for search, answers and graph evidence. `large` stays indexed for the
+comparison. The graded answers for both settings follow the paid run.
+
 ## Known limits
 
 - **Fixed on 2026-12-21:** the CSU record pattern first required a 2–4 letter subject, so the
