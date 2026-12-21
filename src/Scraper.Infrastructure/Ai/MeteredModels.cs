@@ -57,3 +57,29 @@ public sealed class MeteredEmbeddingModel(IEmbeddingModel inner, ModelUsageLog l
         }
     }
 }
+
+/// <summary>Wraps a re-ranker: every call is recorded in the usage log (role "Rerank"; local, so no cost).</summary>
+public sealed class MeteredRerankModel(IRerankModel inner, ModelUsageLog log) : IRerankModel
+{
+    public const string Role = "Rerank";
+
+    public string Provider => inner.Provider;
+
+    public string Model => inner.Model;
+
+    public async Task<RerankResponse> RerankAsync(string query, IReadOnlyList<string> texts, CancellationToken ct = default)
+    {
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            var response = await inner.RerankAsync(query, texts, ct);
+            await log.RecordAsync(Role, "rerank", Provider, Model, response.Usage, watch.Elapsed, null);
+            return response;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await log.RecordAsync(Role, "rerank", Provider, Model, ModelUsage.None, watch.Elapsed, $"{ex.GetType().Name}: {ex.Message}");
+            throw;
+        }
+    }
+}

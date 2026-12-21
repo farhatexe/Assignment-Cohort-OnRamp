@@ -13,7 +13,8 @@ namespace Scraper.Api.Endpoints;
 /// <param name="Site">Only this site's pages; empty for all sites.</param>
 /// <param name="Setting">Chunking setting: "small" (default) or "large".</param>
 /// <param name="TopK">How many chunks the model sees (1-20, default 8).</param>
-public sealed record AskRequest(string? Question, string? Mode = null, string? Site = null, string? Setting = null, int? TopK = null);
+/// <param name="Rerank">Mode rag: re-order the hybrid candidates with the re-ranker (bonus A+), when one is configured.</param>
+public sealed record AskRequest(string? Question, string? Mode = null, string? Site = null, string? Setting = null, int? TopK = null, bool Rerank = false);
 
 /// <summary>
 /// Phase 2 questions: POST /ask gives an answer with numbered citations (exact URL and snippet).
@@ -92,7 +93,7 @@ public static class AskEndpoints
 
         try
         {
-            var query = new AskQuery(request.Question!.Trim(), string.IsNullOrWhiteSpace(request.Site) ? null : request.Site.Trim(), setting, topK, mode);
+            var query = new AskQuery(request.Question!.Trim(), string.IsNullOrWhiteSpace(request.Site) ? null : request.Site.Trim(), setting, topK, mode, request.Rerank);
             return Results.Ok(await answers.AskAsync(query, ct));
         }
         catch (AnswerUnavailableException ex)

@@ -52,7 +52,7 @@ public static class HybridSearchEndpoints
 
     private static async Task<IResult> SearchAsync(
         HybridSearch search, IConfiguration config, IOptions<IndexingOptions> indexing, CancellationToken ct,
-        string? q = null, string? site = null, string? setting = null, int limit = 10)
+        string? q = null, string? site = null, string? setting = null, int limit = 10, bool rerank = false)
     {
         if (DatabaseSetup.GetProvider(config) != DatabaseProvider.PostgreSql)
         {
@@ -82,7 +82,7 @@ public static class HybridSearchEndpoints
             return Results.ValidationProblem(errors);
         }
 
-        var query = new HybridQuery(q!.Trim(), string.IsNullOrWhiteSpace(site) ? null : site, setting, limit);
+        var query = new HybridQuery(q!.Trim(), string.IsNullOrWhiteSpace(site) ? null : site, setting, limit, rerank);
         var result = await search.SearchAsync(query, ct);
         return Results.Ok(new HybridSearchResponse(query.Query, query.Site, setting, result.KeywordCandidates, result.VectorCandidates, result.Warnings, result.Items));
     }

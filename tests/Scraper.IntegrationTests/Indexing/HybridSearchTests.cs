@@ -136,6 +136,46 @@ public sealed class HybridSearchTests(PostgresFixture fixture)
         Assert.Contains("keyword results only", Assert.Single(result.Warnings), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_reranker_reorders_the_candidates_and_keeps_the_best_within_the_limit()
+    {
+        var tag = Tag();
+        var site = $"r{tag}";
+        await IndexPageAsync(site, $"<h1>Catalog {tag}</h1><p>CS 320 Algorithms Credits: 3</p><p>Course Description: Graph algorithms {tag}.</p>" +
+            $"<p>CS 330 Poetry Credits: 3</p><p>Course Description: Reading poems {tag}.</p>");
+        var reranker = new ScriptedReranker(text => text.Contains("Poetry", StringComparison.Ordinal) ? 0.9 : 0.1);
+
+        var plain = await SearchAsync($"graph algorithms {tag}", site);
+        var reranked = await SearchAsync($"graph algorithms {tag}", site, reranker, limit: 1);
+
+        Assert.StartsWith("CS 320", plain.Items[0].Text, StringComparison.Ordinal); // fused order
+        var top = Assert.Single(reranked.Items);
+        Assert.StartsWith("CS 330 Poetry", top.Text, StringComparison.Ordinal); // fused second, re-ranked first
+        Assert.Equal(0.9, top.RerankScore);
+        Assert.Equal(2, top.KeywordRank); // the fused ranks stay, to show what the re-ranker changed
+        Assert.Equal($"graph algorithms {tag}", reranker.Query);
+        Assert.Contains(reranker.Texts, t => t.StartsWith($"Catalog {tag}\n", StringComparison.Ordinal)); // the title is read with the chunk
+        Assert.Empty(reranked.Warnings);
+        Assert.All(plain.Items, h => Assert.Null(h.RerankScore));
+    }
+
+    [Fact]
+    public async Task Without_a_working_reranker_the_fused_order_is_kept_with_a_warning()
+    {
+        var tag = Tag();
+        var site = $"n{tag}";
+        await IndexPageAsync(site, $"<h1>Library {tag}</h1><p>Opening hours of the library {tag}.</p>");
+
+        var none = await SearchAsync($"library {tag}", site, reranker: null, rerank: true);
+        var down = await SearchAsync($"library {tag}", site, new ScriptedReranker(_ => throw new HttpRequestException("connection refused")));
+
+        Assert.NotEmpty(none.Items);
+        Assert.Contains("not configured", Assert.Single(none.Warnings), StringComparison.Ordinal);
+        Assert.NotEmpty(down.Items);
+        Assert.All(down.Items, h => Assert.Null(h.RerankScore));
+        Assert.Contains("Re-ranking is unavailable (connection refused)", Assert.Single(down.Warnings), StringComparison.Ordinal);
+    }
+
     private static string Tag() => "x" + Guid.NewGuid().ToString("N")[..8];
 
     private async Task IndexPageAsync(string site, string html)
@@ -144,10 +184,28 @@ public sealed class HybridSearchTests(PostgresFixture fixture)
         await IndexingHelpers.IndexAsync(fixture, site, id, _embedding);
     }
 
-    private async Task<HybridResult> SearchAsync(string query, string? site)
+    private async Task<HybridResult> SearchAsync(string query, string? site, IRerankModel? reranker = null, int limit = 10, bool? rerank = null)
     {
         await using var db = fixture.CreateContext();
-        var search = new HybridSearch(db, new TestModels(_embedding), NullLogger<HybridSearch>.Instance);
-        return await search.SearchAsync(new HybridQuery(query, site, "small", 10), default);
+        var search = new HybridSearch(db, new TestModels(_embedding, reranker: reranker), NullLogger<HybridSearch>.Instance);
+        return await search.SearchAsync(new HybridQuery(query, site, "small", limit, rerank ?? reranker is not null), default);
+    }
+
+    /// <summary>A re-ranker that scores each text with a function and remembers what it was given.</summary>
+    private sealed class ScriptedReranker(Func<string, double> score) : IRerankModel
+    {
+        public string Provider => "Test";
+
+        public string Model => "scripted";
+
+        public string? Query { get; private set; }
+
+        public IReadOnlyList<string> Texts { get; private set; } = [];
+
+        public Task<RerankResponse> RerankAsync(string query, IReadOnlyList<string> texts, CancellationToken ct = default)
+        {
+            (Query, Texts) = (query, texts);
+            return Task.FromResult(new RerankResponse([.. texts.Select(score)], ModelUsage.None));
+        }
     }
 }

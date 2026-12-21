@@ -19,6 +19,8 @@ public sealed class AiOptions
 
     public EmbeddingOptions Embedding { get; set; } = new();
 
+    public RerankOptions Rerank { get; set; } = new();
+
     /// <summary>
     /// USD per million tokens, from Anthropic's pricing page (December 2026). Input is the uncached
     /// part of the prompt; a cache write costs 1.25x input (5-minute cache). Haiku 5.5 costs 5x more
@@ -72,6 +74,17 @@ public sealed class EmbeddingOptions
 
     /// <summary>Texts per request to the embedding server.</summary>
     public int BatchSize { get; set; } = 32;
+}
+
+/// <summary>The re-ranker (bonus A+): Ai__Rerank__Provider = None (default) | Tei | Fake, __Model, __Url.</summary>
+public sealed class RerankOptions
+{
+    /// <summary>None: no re-ranking. Tei: a cross-encoder in Text Embeddings Inference (compose profile "rerank"). Fake: word overlap, for tests.</summary>
+    public string Provider { get; set; } = "None";
+
+    public string Model { get; set; } = "BAAI/bge-reranker-base";
+
+    public string Url { get; set; } = "http://reranker:80";
 }
 
 /// <summary>USD per million tokens.</summary>

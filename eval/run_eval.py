@@ -6,6 +6,7 @@
     # The same for GraphRAG: GET /search/graph (graph retrieval, no model call)
     python eval/run_eval.py run --mode graph --retrieval-only
     python eval/run_eval.py run --mode graph --retrieval-only --no-links   # without the link edges (bonus C+)
+    python eval/run_eval.py run --setting small --retrieval-only --rerank  # hybrid + re-ranker (bonus A+)
 
     # Everything: /ask answers (Claude Opus), graded by an LLM judge (Claude Opus). Costs money.
     python eval/run_eval.py run --setting small
@@ -92,16 +93,16 @@ class Api:
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read() or b"null")
 
-    def hybrid(self, question, setting, limit=5):
-        query = urllib.parse.urlencode({"q": question, "setting": setting, "limit": limit})
+    def hybrid(self, question, setting, limit=5, rerank=False):
+        query = urllib.parse.urlencode({"q": question, "setting": setting, "limit": limit, "rerank": str(rerank).lower()})
         return self._call("GET", "/search/hybrid?" + query)
 
     def graph(self, question, limit=8, links=True):
         query = urllib.parse.urlencode({"q": question, "limit": limit, "links": str(links).lower()})
         return self._call("GET", "/search/graph?" + query)
 
-    def ask(self, question, setting, mode="rag"):
-        return self._call("POST", "/ask", {"question": question, "setting": setting, "mode": mode})
+    def ask(self, question, setting, mode="rag", rerank=False):
+        return self._call("POST", "/ask", {"question": question, "setting": setting, "mode": mode, "rerank": rerank})
 
 
 class Judge:
@@ -250,7 +251,7 @@ def compare(a_dir, b_dir):
         if meta.get("mode") == "graph":
             name = "GraphRAG" if meta.get("links", True) else "GraphRAG without links"
         else:
-            name = f"RAG ({meta['setting']})"
+            name = f"RAG ({meta['setting']}" + (", re-ranked)" if meta.get("rerank") else ")")
         return name, meta, {r["id"]: r for r in rows}, summarize(rows)
 
     (a_name, a_meta, a_rows, a_sum), (b_name, b_meta, b_rows, b_sum) = load(a_dir), load(b_dir)
@@ -298,7 +299,9 @@ def run(args):
         sys.exit("--no-links measures graph retrieval only: use it with --mode graph --retrieval-only")
     judge = None if args.retrieval_only else Judge()
     setting = "small" if graph else args.setting
-    folder = ("graph" + ("" if args.links else "-nolinks")) if graph else setting
+    if graph and args.rerank:
+        sys.exit("--rerank re-orders hybrid search: use it with mode rag")
+    folder = ("graph" + ("" if args.links else "-nolinks")) if graph else setting + ("-rerank" if args.rerank else "")
     out = ROOT / "eval" / "results" / folder
     out.mkdir(parents=True, exist_ok=True)
     started = datetime.now(timezone.utc)
@@ -309,23 +312,26 @@ def run(args):
             status, found = api.graph(q["question"], links=args.links)
             items = found.get("chunks", []) if status == 200 else []
         else:
-            status, found = api.hybrid(q["question"], setting)
+            status, found = api.hybrid(q["question"], setting, rerank=args.rerank)
             items = found.get("items", []) if status == 200 else []
         row = {
             "id": q["id"], "category": q["category"], "question": q["question"], "answerable": q["answerable"],
             "expectedAnswer": q["expectedAnswer"], "expectedUrls": q["expectedUrls"],
             "hybridStatus": status, "hybridWarnings": [] if graph or status != 200 else found.get("warnings", []),
-            "top5": [{"url": i["url"], "score": i["score"], "keywordRank": i["keywordRank"], "vectorRank": i["vectorRank"]} for i in items[:5]],
+            "top5": [{"url": i["url"], "score": i["score"], "keywordRank": i["keywordRank"], "vectorRank": i["vectorRank"],
+                      **({"rerankScore": i.get("rerankScore")} if args.rerank else {})} for i in items[:5]],
             "recallAt5": recall_at_5(q, items),
             "completeAt5": complete_at_5(q, items),
         }
+        if args.rerank and any(w.startswith("Re-ranking is") for w in row["hybridWarnings"]):
+            sys.exit(f"The API did not re-rank: {row['hybridWarnings']}")
         if graph and status == 200:
             row["graph"] = {"seeds": [{"key": s["key"], "how": s["how"], "matched": s["matched"]} for s in found["seeds"]],
                             "nodes": len(found["nodes"]), "edges": len(found["edges"]), "facts": len(found["facts"]),
                             "warnings": found["warnings"]}
         if judge:
             started_ask = time.monotonic()
-            ask_status, answer = api.ask(q["question"], setting, args.mode)
+            ask_status, answer = api.ask(q["question"], setting, args.mode, args.rerank)
             row.update({"askStatus": ask_status, "askSeconds": round(time.monotonic() - started_ask, 1),
                         "answer": answer if ask_status == 200 else None, "askError": None if ask_status == 200 else answer,
                         "refused": ask_status == 200 and not answer["answerable"]})
@@ -336,7 +342,8 @@ def run(args):
 
     summary = summarize(rows)
     meta = {
-        "mode": args.mode, "setting": setting, "links": args.links if graph else None, "retrievalOnly": args.retrieval_only,
+        "mode": args.mode, "setting": setting, "links": args.links if graph else None, "rerank": args.rerank,
+        "retrievalOnly": args.retrieval_only,
         "startedAt": started.isoformat(timespec="seconds"), "finishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip(),
         "judgeModel": JUDGE_MODEL if judge else None, "judgeCostUsd": round(judge.cost, 4) if judge else 0.0,
@@ -364,6 +371,8 @@ def main(argv=None):
     run_parser.add_argument("--mode", default="rag", choices=["rag", "graph"], help="rag (hybrid search) or graph (GraphRAG)")
     run_parser.add_argument("--no-links", dest="links", action="store_false",
                             help="graph mode without the link edges (bonus C+); results in eval/results/graph-nolinks/")
+    run_parser.add_argument("--rerank", action="store_true",
+                            help="mode rag with the re-ranker (bonus A+, needs AI_RERANK_PROVIDER=Tei); results in eval/results/<setting>-rerank/")
     compare_parser = commands.add_parser("compare", help="two result folders side by side, per category")
     compare_parser.add_argument("a")
     compare_parser.add_argument("b")

@@ -29,6 +29,22 @@ public sealed class ModelRegistry(IOptions<AiOptions> options, IHttpClientFactor
         }
     }
 
+    public IRerankModel? Reranker
+    {
+        get
+        {
+            var o = options.Value.Rerank;
+            IRerankModel? model = o.Provider.ToLowerInvariant() switch
+            {
+                "none" or "" => null,
+                "tei" => new TeiRerankModel(http.CreateClient(TeiRerankModel.ClientName), o),
+                "fake" => new FakeRerankModel(o.Model),
+                _ => throw new InvalidOperationException($"Unknown Ai__Rerank__Provider '{o.Provider}' (use None, Tei or Fake)"),
+            };
+            return model is null ? null : new MeteredRerankModel(model, log);
+        }
+    }
+
     public IChatModel Chat(ModelRole role)
     {
         var o = options.Value.Chat;

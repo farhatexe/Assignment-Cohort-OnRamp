@@ -112,3 +112,28 @@ public sealed class FakeEmbeddingModel(string model, int dimensions) : IEmbeddin
         return hash;
     }
 }
+
+/// <summary>
+/// A re-ranker for tests (Ai__Rerank__Provider=Fake): the share of the query's words (3 letters or
+/// more) that the text contains. Deterministic and free; not a model, so it measures nothing.
+/// </summary>
+public sealed class FakeRerankModel(string model) : IRerankModel
+{
+    public string Provider => "Fake";
+
+    public string Model => model;
+
+    public Task<RerankResponse> RerankAsync(string query, IReadOnlyList<string> texts, CancellationToken ct = default)
+    {
+        var words = Words(query).Where(w => w.Length >= 3).ToHashSet(StringComparer.Ordinal);
+        var scores = texts.Select(t =>
+        {
+            var have = Words(t).ToHashSet(StringComparer.Ordinal);
+            return words.Count == 0 ? 0.0 : (double)words.Count(have.Contains) / words.Count;
+        }).ToList();
+        return Task.FromResult(new RerankResponse(scores, new ModelUsage((query.Length + texts.Sum(t => t.Length)) / 4, 0)));
+    }
+
+    private static IEnumerable<string> Words(string text) =>
+        text.ToLowerInvariant().Split((char[])[' ', '\n', '\t', ',', '.', ';', ':', '?', '!', '(', ')', '"', '/'], StringSplitOptions.RemoveEmptyEntries);
+}

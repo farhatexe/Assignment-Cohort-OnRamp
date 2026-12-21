@@ -83,6 +83,7 @@ public static class InfrastructureSetup
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ModelUsageLog>(sp, provider));
         services.AddSingleton<IModels, ModelRegistry>();
         services.AddHttpClient(TeiEmbeddingModel.ClientName, c => c.Timeout = TimeSpan.FromMinutes(5)); // a batch of large chunks on CPU
+        services.AddHttpClient(TeiRerankModel.ClientName, c => c.Timeout = TimeSpan.FromSeconds(30)); // one question, a few dozen chunks
         services.AddHttpClient(OllamaEmbeddingModel.ClientName, c => c.Timeout = TimeSpan.FromMinutes(5)); // first call loads the model
         return services;
     }

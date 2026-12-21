@@ -10,7 +10,8 @@ using Scraper.Data;
 namespace Scraper.Infrastructure.Retrieval;
 
 /// <param name="Setting">Chunking setting to search: "small" or "large".</param>
-public sealed record HybridQuery(string Query, string? Site, string Setting, int Limit);
+/// <param name="Rerank">Re-order the candidates with the re-ranker (bonus A+), when one is configured.</param>
+public sealed record HybridQuery(string Query, string? Site, string Setting, int Limit, bool Rerank = false);
 
 /// <summary>One chunk found by hybrid search, with where it comes from and why it ranked.</summary>
 /// <param name="Score">Reciprocal rank fusion score; higher is better.</param>
@@ -18,6 +19,7 @@ public sealed record HybridQuery(string Query, string? Site, string Setting, int
 /// <param name="KeywordScore">PostgreSQL ts_rank.</param>
 /// <param name="VectorRank">Position in the vector list (from 1), null if vector search did not find it.</param>
 /// <param name="VectorSimilarity">Cosine similarity to the question, from -1 to 1.</param>
+/// <param name="RerankScore">The re-ranker's relevance score (0 to 1), when the results were re-ranked.</param>
 public sealed record HybridHit(
     long ChunkId,
     Guid DocumentId,
@@ -32,7 +34,8 @@ public sealed record HybridHit(
     int? KeywordRank,
     double? KeywordScore,
     int? VectorRank,
-    double? VectorSimilarity);
+    double? VectorSimilarity,
+    double? RerankScore = null);
 
 public sealed record HybridResult(IReadOnlyList<HybridHit> Items, int KeywordCandidates, int VectorCandidates, IReadOnlyList<string> Warnings);
 
@@ -49,6 +52,9 @@ public sealed record HybridResult(IReadOnlyList<HybridHit> Items, int KeywordCan
 /// </summary>
 public sealed partial class HybridSearch(ScraperDbContext db, IModels models, ILogger<HybridSearch> logger)
 {
+    /// <summary>How many fused candidates the re-ranker reads (at least the limit).</summary>
+    public const int RerankCandidates = 20;
+
     /// <summary>How many candidates each list contributes to the fusion.</summary>
     public const int Candidates = 50;
 
@@ -97,11 +103,18 @@ public sealed partial class HybridSearch(ScraperDbContext db, IModels models, IL
 
         var keywordRanks = keyword.Select((s, i) => (s.Id, Rank: i + 1, s.Value)).ToDictionary(x => x.Id);
         var vectorRanks = vector.Select((s, i) => (s.Id, Rank: i + 1, s.Value)).ToDictionary(x => x.Id);
+        var reranker = query.Rerank ? models.Reranker : null;
+        if (query.Rerank && reranker is null)
+        {
+            warnings.Add("Re-ranking is not configured (Ai__Rerank__Provider); the results are in fused order.");
+        }
+
+        var take = reranker is null ? query.Limit : Math.Max(query.Limit, RerankCandidates);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var hits = new List<HybridHit>();
         foreach (var (id, score) in fused)
         {
-            if (hits.Count == query.Limit)
+            if (hits.Count == take)
             {
                 break;
             }
@@ -120,7 +133,37 @@ public sealed partial class HybridSearch(ScraperDbContext db, IModels models, IL
                 v.Rank > 0 ? v.Rank : null, v.Rank > 0 ? 1 - v.Value : null));
         }
 
+        if (reranker is not null && hits.Count > 0)
+        {
+            hits = await RerankAsync(reranker, query, hits, warnings, ct);
+        }
+
         return new HybridResult(hits, keyword.Count, vector.Count, warnings);
+    }
+
+    /// <summary>
+    /// Bonus A+: the cross-encoder scores each candidate against the question; the best
+    /// <see cref="HybridQuery.Limit"/> are kept, ties in fused order. If the re-ranker fails, the
+    /// fused order is kept with a warning, as when vector search is down.
+    /// </summary>
+    private async Task<List<HybridHit>> RerankAsync(IRerankModel reranker, HybridQuery query, List<HybridHit> hits, List<string> warnings, CancellationToken ct)
+    {
+        try
+        {
+            var texts = hits.Select(h => $"{h.Title}\n{h.Text}").ToList();
+            var scores = (await reranker.RerankAsync(query.Query, texts, ct)).Scores;
+            return [.. hits.Select((h, i) => h with { RerankScore = scores[i] })
+                .Select((h, i) => (Hit: h, Fused: i))
+                .OrderByDescending(x => x.Hit.RerankScore).ThenBy(x => x.Fused)
+                .Take(query.Limit)
+                .Select(x => x.Hit)];
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("Re-ranking unavailable, fused order kept: {Reason}", ex.Message);
+            warnings.Add($"Re-ranking is unavailable ({ex.Message}); the results are in fused order.");
+            return [.. hits.Take(query.Limit)];
+        }
     }
 
     /// <summary>

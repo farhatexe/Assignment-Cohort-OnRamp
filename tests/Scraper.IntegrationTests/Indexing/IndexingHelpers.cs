@@ -71,9 +71,11 @@ internal sealed class CountingEmbedding(bool fail = false, TimeSpan delay = defa
     }
 }
 
-internal sealed class TestModels(IEmbeddingModel embedding, IChatModel? chat = null) : IModels
+internal sealed class TestModels(IEmbeddingModel embedding, IChatModel? chat = null, IRerankModel? reranker = null) : IModels
 {
     public IEmbeddingModel Embedding => embedding;
+
+    public IRerankModel? Reranker => reranker;
 
     public IChatModel Chat(ModelRole role) => chat ?? throw new NotSupportedException();
 

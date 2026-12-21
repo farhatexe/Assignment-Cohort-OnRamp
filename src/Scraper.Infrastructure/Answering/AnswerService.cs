@@ -13,7 +13,8 @@ namespace Scraper.Infrastructure.Answering;
 /// <param name="Setting">Chunking setting to retrieve from ("small" or "large"). Graph mode always uses "small": the graph's evidence points at small chunks.</param>
 /// <param name="TopK">How many chunks the model sees.</param>
 /// <param name="Mode">"rag" (hybrid retrieval) or "graph" (GraphRAG).</param>
-public sealed record AskQuery(string Question, string? Site, string Setting, int TopK, string Mode = "rag");
+/// <param name="Rerank">Mode rag: re-rank the hybrid candidates (bonus A+).</param>
+public sealed record AskQuery(string Question, string? Site, string Setting, int TopK, string Mode = "rag", bool Rerank = false);
 
 /// <summary>Graph mode: what the answer was built from (the subgraph the API returns, C12).</summary>
 /// <param name="Seeds">The entities found in the question.</param>
@@ -130,7 +131,7 @@ public sealed partial class AnswerService(HybridSearch search, IModels models, I
         }
         else
         {
-            var found = await search.SearchAsync(new HybridQuery(query.Question, query.Site, query.Setting, query.TopK * 3), ct);
+            var found = await search.SearchAsync(new HybridQuery(query.Question, query.Site, query.Setting, query.TopK * 3, query.Rerank), ct);
             chunks = SelectChunks(found.Items, query.TopK);
             warnings = [.. found.Warnings];
             prompt = BuildPrompt(query.Question, chunks);

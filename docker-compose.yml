@@ -106,6 +106,23 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  # Bonus A+ (M15): a cross-encoder re-ranker, the same server with BAAI/bge-reranker-base (about 1.1 GB,
+  # downloaded from huggingface.co on the first start, kept in the same volume). Off unless asked:
+  #   docker compose --profile rerank up -d reranker, then AI_RERANK_PROVIDER=Tei for the api.
+  reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1
+    profiles: ["rerank"]
+    command: ["--model-id", "BAAI/bge-reranker-base", "--max-client-batch-size", "32"]
+    volumes:
+      - embedding-models:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:80/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+    restart: unless-stopped
+
   # Our local test site: one container, five host names (one per site in config/sites.json,
   # plus testsite-tracker, a fake analytics host that the JavaScript site calls and the config blocks).
   testsite:
@@ -132,6 +149,7 @@ services:
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # Phase 2 answers; set it in .env, never in a committed file
       Ai__Chat__Provider: ${AI_CHAT_PROVIDER:-Claude}
+      Ai__Rerank__Provider: ${AI_RERANK_PROVIDER:-None} # Tei with the "rerank" profile (bonus A+)
       Indexing__Enabled: ${INDEXING_ENABLED:-true} # POST /index/rebuild
       Extraction__Enabled: ${EXTRACTION_ENABLED:-false} # POST /graph/extract (paid model calls: off unless approved)
       Extraction__MaxCostUsd: ${EXTRACTION_MAX_COST_USD:-5}

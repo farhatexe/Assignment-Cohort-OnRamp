@@ -78,7 +78,24 @@ public interface IEmbeddingModel
     Task<EmbeddingResponse> EmbedAsync(IReadOnlyList<string> texts, EmbeddingPurpose purpose, CancellationToken ct = default);
 }
 
-/// <summary>The one entry point to models: <c>models.Chat(ModelRole.Answer)</c>, <c>models.Embedding</c>.</summary>
+/// <summary>How relevant each text is to the query, in the texts' order; higher is more relevant.</summary>
+public sealed record RerankResponse(IReadOnlyList<double> Scores, ModelUsage Usage);
+
+/// <summary>
+/// A re-ranker (bonus A+, M15): a cross-encoder that reads the query and each text together, which
+/// judges relevance better than comparing two separate embeddings, but is too slow for a whole corpus.
+/// So it only re-orders the few candidates hybrid search found.
+/// </summary>
+public interface IRerankModel
+{
+    string Provider { get; }
+
+    string Model { get; }
+
+    Task<RerankResponse> RerankAsync(string query, IReadOnlyList<string> texts, CancellationToken ct = default);
+}
+
+/// <summary>The one entry point to models: <c>models.Chat(ModelRole.Answer)</c>, <c>models.Embedding</c>, <c>models.Reranker</c>.</summary>
 public interface IModels
 {
     IChatModel Chat(ModelRole role);
@@ -87,4 +104,7 @@ public interface IModels
     IChatModel Chat(ModelRole role, string model);
 
     IEmbeddingModel Embedding { get; }
+
+    /// <summary>The configured re-ranker, or null when none is (Ai__Rerank__Provider = None, the default).</summary>
+    IRerankModel? Reranker => null;
 }
