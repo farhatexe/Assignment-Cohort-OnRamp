@@ -8,6 +8,7 @@ ARG PROJECT
 WORKDIR /src
 COPY nuget.config Directory.Build.props Directory.Packages.props .editorconfig ./
 COPY src/ src/
+COPY graph/ontology.json graph/
 RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages,sharing=locked \
     dotnet publish "src/${PROJECT}/${PROJECT}.csproj" -c Release -o /app
 

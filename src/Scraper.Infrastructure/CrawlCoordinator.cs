@@ -19,7 +19,7 @@ namespace Scraper.Infrastructure;
 /// Used by the API (start crawl, retry DLQ) and by workers (links found on a page).
 /// </summary>
 public sealed class CrawlCoordinator(
-    ScraperDbContext db, CrawlStore store, SeenSet seen, IJobPublisher queue, IIndexPublisher indexQueue, SiteCatalog sites)
+    ScraperDbContext db, CrawlStore store, SeenSet seen, IJobPublisher queue, IIndexPublisher indexQueue, IExtractPublisher extractQueue, SiteCatalog sites)
 {
     public async Task<Crawl> StartCrawlAsync(string siteKey, CrawlMode mode, int? maxPages, int? maxDepth, string? user, CancellationToken ct)
     {
@@ -88,6 +88,14 @@ public sealed class CrawlCoordinator(
             var job = JobJson.Deserialize<IndexJob>(
                 dead.Payload ?? throw new InvalidOperationException($"Dead letter {dead.Id} has no job payload."));
             await indexQueue.PublishAsync(job with { Attempt = 1, LastError = null }, ct: ct);
+            return true;
+        }
+
+        if (dead.Kind == JobKind.Extract)
+        {
+            var job = JobJson.Deserialize<Core.Graph.ExtractJob>(
+                dead.Payload ?? throw new InvalidOperationException($"Dead letter {dead.Id} has no job payload."));
+            await extractQueue.PublishAsync(job with { Attempt = 1, LastError = null }, ct: ct);
             return true;
         }
 

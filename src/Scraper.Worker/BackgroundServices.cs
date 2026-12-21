@@ -1,4 +1,5 @@
 using Scraper.Core.Crawling;
+using Scraper.Core.Graph;
 using Scraper.Core.Indexing;
 using Scraper.Core.Urls;
 using Scraper.Data;
@@ -44,9 +45,10 @@ public sealed class HeartbeatService(WorkerRegistry registry, WorkerState state,
 
 /// <summary>
 /// Jobs that hit a quorum queue's delivery limit (a worker crashed on them again and again)
-/// land in crawl.poison or index.poison. Record them in the dead-letter table so admins can see and retry them.
+/// land in crawl.poison, index.poison or extract.poison. Record them in the dead-letter table so admins can see and retry them.
 /// </summary>
-public sealed class PoisonQueueWorker(JobQueue crawlQueue, IndexQueue indexQueue, IServiceScopeFactory scopes, ILogger<PoisonQueueWorker> logger)
+public sealed class PoisonQueueWorker(
+    JobQueue crawlQueue, IndexQueue indexQueue, ExtractQueue extractQueue, IServiceScopeFactory scopes, ILogger<PoisonQueueWorker> logger)
     : BackgroundService
 {
     private const string DeliveryLimitError = "Delivery limit exceeded: the job crashed a worker repeatedly";
@@ -57,6 +59,8 @@ public sealed class PoisonQueueWorker(JobQueue crawlQueue, IndexQueue indexQueue
             ct => crawlQueue.ConsumeAsync(JobQueue.PoisonQueue, 1, (job, _, c) => RecordCrawlJobAsync(job, c), ct), stoppingToken);
         await using var index = await ConsumeAsync(
             ct => indexQueue.ConsumeAsync(IndexQueue.PoisonQueue, 1, (job, _, c) => RecordIndexJobAsync(job, c), ct), stoppingToken);
+        await using var extract = await ConsumeAsync(
+            ct => extractQueue.ConsumeAsync(ExtractQueue.PoisonQueue, 1, (job, _, c) => RecordExtractJobAsync(job, c), ct), stoppingToken);
 
         try
         {
@@ -93,6 +97,19 @@ public sealed class PoisonQueueWorker(JobQueue crawlQueue, IndexQueue indexQueue
         await store.AddIndexDeadLetterAsync(job.CrawlId, job.SiteKey, job.Url, UrlNormalizer.Hash(job.Url), attempts, error,
             JobJson.Serialize(job), ct);
         logger.LogError("Poison index job {Url} v{Version} recorded in the dead-letter queue", job.Url, job.Version);
+        return true;
+    }
+
+    private async Task<bool> RecordExtractJobAsync(ExtractJob job, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<CrawlStore>();
+        var (attempts, error) = job.LastError is not null
+            ? (job.Attempt, job.LastError)
+            : (QueueTopology.DeliveryLimit, DeliveryLimitError);
+        await store.AddExtractDeadLetterAsync(job.CrawlId, job.SiteKey, job.Url, UrlNormalizer.Hash(job.Url), attempts, error,
+            JobJson.Serialize(job), ct);
+        logger.LogError("Poison extract job {Url} v{Version} recorded in the dead-letter queue", job.Url, job.Version);
         return true;
     }
 

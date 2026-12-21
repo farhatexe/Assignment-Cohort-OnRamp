@@ -147,15 +147,15 @@ Thermodynamics · Topology and Geometry · Urban Studies
 
 | | CSU | Toronto | MIT |
 |---|---:|---:|---:|
-| Course records | 7,729 | 443 pages | 118 pages |
+| Course records | 7,729 lines, 7,440 courses (289 are listed twice on their page) | 443 pages | 118 pages |
 | …with prerequisites | 4,174 | 313 (+83 corequisites, 90 recommended) | – |
 | …with an exclusion | 1,280 | 233 | – |
 | …cross-listed ("Also Offered As") | 429 | – | – |
 | …with a previous number | – | 77 | 1 |
 | …with a breadth category | – | 404 | – |
 
-About 8,000 course chunks go to the extraction model (Claude Haiku 5.5, decision D1). The
-cost estimate, and the 50-chunk test that comes first, are in M9.
+About 7,900 course records (7,440 CSU, 443 Toronto; MIT needs no model) go to the extraction model (Claude Haiku 5.5, decision D1). The
+cost estimate, and the 50-record test that comes first, are in [extraction.md](../docs/phase2/extraction.md).
 
 ## Example
 

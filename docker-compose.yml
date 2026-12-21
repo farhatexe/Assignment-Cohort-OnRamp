@@ -133,6 +133,8 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # Phase 2 answers; set it in .env, never in a committed file
       Ai__Chat__Provider: ${AI_CHAT_PROVIDER:-Claude}
       Indexing__Enabled: ${INDEXING_ENABLED:-true} # POST /index/rebuild
+      Extraction__Enabled: ${EXTRACTION_ENABLED:-false} # POST /graph/extract (paid model calls: off unless approved)
+      Extraction__MaxCostUsd: ${EXTRACTION_MAX_COST_USD:-5}
     volumes:
       - secrets:/secrets:ro
       - ./config:/app/config:ro
@@ -174,6 +176,8 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # Phase 2 extraction; set it in .env, never in a committed file
       Ai__Chat__Provider: ${AI_CHAT_PROVIDER:-Claude}
       Indexing__Enabled: ${INDEXING_ENABLED:-true} # index new versions (chunks + embeddings) on the workers
+      Extraction__Enabled: ${EXTRACTION_ENABLED:-false} # graph extraction on the workers (paid model calls)
+      Extraction__MaxCostUsd: ${EXTRACTION_MAX_COST_USD:-5} # extraction stops calling the model at this total
     volumes:
       - secrets:/secrets:ro
       - ./config:/app/config:ro

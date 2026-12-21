@@ -19,7 +19,7 @@ namespace Scraper.Infrastructure;
 /// Registers everything shared by the API and the workers. All settings come from configuration,
 /// i.e. environment variables in Docker:
 ///   ConnectionStrings__Scraper, ConnectionStrings__Redis, ConnectionStrings__RabbitMq,
-///   Database__Provider, Crawler__*, Indexing__*, Ai__* (and ANTHROPIC_API_KEY).
+///   Database__Provider, Crawler__*, Indexing__*, Extraction__*, Ai__* (and ANTHROPIC_API_KEY).
 /// </summary>
 public static class InfrastructureSetup
 {
@@ -27,9 +27,11 @@ public static class InfrastructureSetup
     {
         services.Configure<CrawlerOptions>(config.GetSection(CrawlerOptions.Section));
         services.Configure<IndexingOptions>(config.GetSection(IndexingOptions.Section));
+        services.Configure<Graph.ExtractionOptions>(config.GetSection(Graph.ExtractionOptions.Section));
         if (DatabaseSetup.GetProvider(config) != DatabaseProvider.PostgreSql)
         {
             services.PostConfigure<IndexingOptions>(o => o.Enabled = false); // Phase 2 is PostgreSQL only
+            services.PostConfigure<Graph.ExtractionOptions>(o => o.Enabled = false);
         }
 
         services.AddScraperDatabase(config);
@@ -50,6 +52,8 @@ public static class InfrastructureSetup
         services.AddSingleton<IJobPublisher>(sp => sp.GetRequiredService<JobQueue>());
         services.AddSingleton<IndexQueue>();
         services.AddSingleton<IIndexPublisher>(sp => sp.GetRequiredService<IndexQueue>());
+        services.AddSingleton<ExtractQueue>();
+        services.AddSingleton<IExtractPublisher>(sp => sp.GetRequiredService<ExtractQueue>());
 
         services.AddSingleton<DomainRateLimiter>();
         services.AddSingleton<SeenSet>();
@@ -60,6 +64,7 @@ public static class InfrastructureSetup
         services.AddScoped<DocumentIndexer>();
         services.AddScoped<Retrieval.HybridSearch>();
         services.AddScoped<Answering.AnswerService>();
+        services.AddScoped<Graph.GraphExtractor>();
 
         services.AddHttpClient(RobotsCache.HttpClientName, ConfigureClient)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All });

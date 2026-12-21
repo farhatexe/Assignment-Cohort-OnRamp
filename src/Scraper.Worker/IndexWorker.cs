@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Options;
 using Scraper.Core.Crawling;
+using Scraper.Core.Graph;
 using Scraper.Core.Indexing;
+using Scraper.Infrastructure.Graph;
 using Scraper.Infrastructure.Indexing;
 using Scraper.Infrastructure.Queue;
 
@@ -14,11 +16,16 @@ namespace Scraper.Worker;
 /// jobs: the job is re-published with a growing delay, and after the last attempt it goes to
 /// index.poison and so to the dead-letter table. A message is acked only once its result is
 /// committed or its retry is safely queued; a worker killed mid-job leaves it to another worker.
+///
+/// When graph extraction is on (Extraction__Enabled), a newly indexed version of a catalog page
+/// queues its extract job: extraction reads the new chunks, so it must come after indexing.
 /// </summary>
 public sealed class IndexWorker(
     IndexQueue queue,
+    IExtractPublisher extractQueue,
     IServiceScopeFactory scopes,
     IOptions<IndexingOptions> options,
+    IOptions<ExtractionOptions> extraction,
     ILogger<IndexWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(20);
@@ -85,6 +92,10 @@ public sealed class IndexWorker(
             if (result.Outcome != "Indexed")
             {
                 logger.LogInformation("{Outcome} {Url} v{Version}: {Reason}", result.Outcome, job.Url, job.Version, result.Reason ?? $"{result.Chunks} chunks");
+            }
+            else if (extraction.Value.Enabled && Ontology.Default.InstitutionForSite(job.SiteKey) is not null)
+            {
+                await extractQueue.PublishAsync(new ExtractJob(job.DocumentId, job.Version, job.CrawlId, job.SiteKey, job.Url), ct: CancellationToken.None);
             }
 
             return true;

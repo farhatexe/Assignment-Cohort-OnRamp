@@ -53,6 +53,7 @@ app.MapAiEndpoints();
 app.MapIndexEndpoints();
 app.MapHybridSearchEndpoints();
 app.MapAskEndpoints();
+app.MapGraphEndpoints();
 
 await DatabaseInitializer.InitializeAsync(app.Services);
 await app.RunAsync();

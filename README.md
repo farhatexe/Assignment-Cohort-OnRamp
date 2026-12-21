@@ -30,7 +30,8 @@ by an LLM, answers multi-hop questions; hybrid search (keywords + vectors) is th
 compared with. Plan and checklist: [docs/phase2/checklist.md](docs/phase2/checklist.md) ·
 why both: [docs/phase2/vector-vs-graph-rag.md](docs/phase2/vector-vs-graph-rag.md) ·
 evaluation questions: [docs/phase2/evaluation.md](docs/phase2/evaluation.md) ·
-graph ontology: [graph/ontology.md](graph/ontology.md).
+graph ontology: [graph/ontology.md](graph/ontology.md) ·
+graph extraction: [docs/phase2/extraction.md](docs/phase2/extraction.md).
 
 ---
 
@@ -225,6 +226,9 @@ To use the API: `POST /auth/token` with `{"userName":"admin","password":"..."}` 
 | `GET /ai/usage` | admin | Phase 2 model calls, tokens and cost in USD, per role and model |
 | `GET /index/status` | admin | Phase 2 index progress: documents indexed and current chunks per site and chunking setting |
 | `POST /index/rebuild?site=&force=` | admin | Phase 2: queue an index job for every document whose current version is not indexed; `force=true` re-indexes all (after a chunking change) |
+| `POST /graph/extract?site=&model=&sample=` | admin | Phase 2: queue graph extraction (paid model calls; off unless `EXTRACTION_ENABLED=true`) |
+| `GET /graph/extract/status` · `GET /graph/extract/compare?a=&b=` | admin | Extraction progress and cost; two models compared on the same records |
+| `GET /graph/extractions?course=&model=` | viewer | Extracted facts with provenance and rejected items |
 
 ## 7. Tests
 

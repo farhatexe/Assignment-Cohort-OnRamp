@@ -306,6 +306,39 @@ public sealed class ApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Graph_extraction_is_queued_listed_and_validated()
+    {
+        var url = $"https://catalog.colostate.edu/api-test/{Guid.NewGuid():N}";
+        var subject = new string([.. Guid.NewGuid().ToString("N").Where(char.IsLetter).Take(4).Select(char.ToUpperInvariant)]);
+        var result = await SaveAsync(url, $"<h1>T</h1><p>{subject} 101 Basics Credits: 3 (3-0-0)</p><p>Course Description: Basics.Prerequisite: None.</p>", site: "csu-catalog");
+        await api.WithScopeAsync(sp => sp.GetRequiredService<Scraper.Infrastructure.Indexing.DocumentIndexer>()
+            .IndexAsync(new Scraper.Core.Indexing.IndexJob(result.DocumentId!.Value, result.Version, Guid.Empty, "csu-catalog", url), default));
+        await api.WithScopeAsync(sp => sp.GetRequiredService<Scraper.Infrastructure.Graph.GraphExtractor>()
+            .ExtractAsync(new Scraper.Core.Graph.ExtractJob(result.DocumentId!.Value, result.Version, Guid.Empty, "csu-catalog", url), default));
+        var admin = await api.ClientAsync("admin");
+        var viewer = await api.ClientAsync("viewer");
+
+        var queued = await admin.PostAsync("/graph/extract?site=csu-catalog", null);
+        var listed = await viewer.GetFromJsonAsync<ExtractionListResponse>($"/graph/extractions?course=csu:{subject}%20101", Json);
+        var status = await admin.GetFromJsonAsync<ExtractStatusResponse>("/graph/extract/status", Json);
+
+        Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
+        Assert.True((await queued.Content.ReadFromJsonAsync<ExtractQueuedResponse>(Json))!.Queued >= 1);
+        Assert.Equal(2, listed!.Count);
+        Assert.Contains(listed.Items, i => i.Model.StartsWith("fake:", StringComparison.Ordinal) && i.Status == "Accepted"); // never a paid call
+        var rules = listed.Items.Single(i => i.Model == "rules");
+        Assert.Contains(rules.Facts, f => f.Type == "Course" && f.From == $"csu:{subject} 101" && f.ChunkId is not null);
+        Assert.True(status!.Enabled);
+        Assert.Contains(status.Sites, s => s.Site == "csu-catalog" && s.Model == "rules");
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync("/graph/extract?site=nowhere", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync("/graph/extract?sample=0", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync("/graph/extract/compare?a=x&b=x")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/graph/extract/compare?a=claude-haiku-5-5&b=claude-opus-5-5")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsync("/graph/extract", null)).StatusCode);
+    }
+
+    [Fact]
     public async Task Rebuild_with_force_queues_documents_that_are_already_indexed()
     {
         var site = "f" + Guid.NewGuid().ToString("N")[..8];

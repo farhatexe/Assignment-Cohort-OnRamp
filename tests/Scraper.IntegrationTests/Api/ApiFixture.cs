@@ -43,6 +43,7 @@ public sealed class ApiFixture : IAsyncLifetime
             .UseSetting("Auth:AdminPassword", AdminPassword)
             .UseSetting("Auth:ViewerPassword", ViewerPassword)
             .UseSetting("Indexing:Enabled", "true")
+            .UseSetting("Extraction:Enabled", "true") // jobs wait in extract.jobs: no worker runs in these tests
             .UseSetting("Ai:Embedding:Provider", "Fake") // no embedding server in the tests
             .UseSetting("Ai:Chat:Provider", "Fake")); // and never a paid model call
 

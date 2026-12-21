@@ -110,3 +110,49 @@ public sealed record RebuildResponse(int Queued);
 public sealed record HybridSearchResponse(
     string Query, string? Site, string Setting, int KeywordCandidates, int VectorCandidates, IReadOnlyList<string> Warnings,
     IReadOnlyList<Scraper.Infrastructure.Retrieval.HybridHit> Items);
+
+/// <summary>
+/// Extract jobs queued (one per page); <c>Courses</c>: course records in a sample (0 for a full run);
+/// <c>NotIndexed</c>: catalog pages left out because their current version is not indexed yet.
+/// </summary>
+public sealed record ExtractQueuedResponse(int Queued, int Courses, int NotIndexed, string? Model);
+
+/// <summary>
+/// Extraction progress. <c>SpentUsd</c>: what extraction calls have cost so far (all runs), from the usage
+/// log; extraction stops calling the model at <c>CapUsd</c> (Extraction__MaxCostUsd).
+/// </summary>
+public sealed record ExtractStatusResponse(
+    bool Enabled, string? Model, string PromptVersion, decimal SpentUsd, decimal CapUsd, int CurrentFacts, QueueInfo? Queue, IReadOnlyList<ExtractStatusRow> Sites);
+
+/// <summary>
+/// Course records with a current extraction by one model ("rules" for the structural facts), by status
+/// (Accepted, Partial, Invalid, Refused, Rules), with the facts stored and the items rejected.
+/// </summary>
+public sealed record ExtractStatusRow(string Site, string Model, int Records, IReadOnlyDictionary<string, int> ByStatus, int Facts, int Rejected, int FromCache);
+
+public sealed record ExtractionListResponse(int Count, IReadOnlyList<ExtractionItem> Items);
+
+/// <summary>One course record's current extraction by one model, with its provenance.</summary>
+public sealed record ExtractionItem(
+    string Course, string Model, string Status, string Url, int Version, long? ChunkId, string PromptVersion, bool FromCache, DateTimeOffset CreatedAt,
+    IReadOnlyList<FactItem> Facts, IReadOnlyList<Scraper.Core.Graph.Rejection> Rejected);
+
+/// <summary>One accepted fact: <c>Span</c> is the supporting text, <c>ChunkId</c> the small chunk that holds it.</summary>
+public sealed record FactItem(
+    string Kind, string Type, string From, string? To, IReadOnlyDictionary<string, System.Text.Json.JsonElement> Properties, string? Span, string Source, long? ChunkId);
+
+/// <summary>
+/// Two models on the course records both extracted. <c>SameRelation</c>: relations (type, target, and the
+/// kind of a requirement) both found; <c>SameExactly</c>: of those, how many also agree on every property;
+/// <c>Agreement</c>: SameRelation over the relations found by either (Jaccard); <c>Cost</c>: every
+/// extraction call of each model so far, not only this sample.
+/// </summary>
+public sealed record ExtractCompareResponse(
+    int Courses, ModelSide A, ModelSide B, int SameRelation, int SameExactly, double Agreement,
+    IReadOnlyDictionary<string, ModelCost> Cost, IReadOnlyList<CompareCourse> PerCourse);
+
+public sealed record ModelSide(string Model, int Records, int Invalid, int RejectedItems, int Relations);
+
+public sealed record ModelCost(int Calls, decimal Usd);
+
+public sealed record CompareCourse(string Course, IReadOnlyList<string> Both, IReadOnlyList<string> OnlyA, IReadOnlyList<string> OnlyB);

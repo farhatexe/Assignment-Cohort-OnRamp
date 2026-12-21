@@ -75,8 +75,8 @@ by content hash means a re-run of unchanged pages costs nothing.
 | G1 | The PostgreSQL image has no pgvector | Our image `docker/postgres`: `postgres:17-alpine` + pgvector 0.8.7. Not `pgvector/pgvector` (Debian): it sorts text differently, so the existing volume's indexes would need rebuilding | Done (M1) |
 | G2 | The dead-letter table belongs to a crawl (`CrawlId`) | An index queue with the same retries and poison queue; `DeadLetters.Kind` (`Crawl` or `Index`) and the job kept as JSON for retry | Done (M1) |
 | G3 | Nothing happens when a page gets a new version | Publish an `IndexJob` when a version is stored (`Indexing__Enabled`, on from M4) | Done (M1) |
-| G4 | Toronto pages have no selector fields | Read the sections (prerequisite, corequisite, exclusion, breadth) from the stored blocks: each is a label block followed by its text. New CSS selectors would only apply after re-crawling the real sites | Moved to M9 |
-| G5 | OCW keeps topics and departments only as text | Same: read the `Departments` and `Topics` headings and their lists from the stored blocks | Moved to M9 |
+| G4 | Toronto pages have no selector fields | Read the sections (prerequisite, corequisite, exclusion, breadth) from the stored blocks: each is a label block followed by its text. New CSS selectors would only apply after re-crawling the real sites | Done (M9: `CourseRecords` reads the labelled paragraphs) |
+| G5 | OCW keeps topics and departments only as text | Same: read the `Departments` and `Topics` headings and their lists from the stored blocks | Done (M9) |
 
 Details of G1–G3: [index-jobs.md](index-jobs.md).
 
@@ -93,7 +93,7 @@ string" gap does not apply.
 | 2 | All embedding and LLM work runs as queued jobs on the workers, never inside an API request | Doing (embeddings on the workers from M4; extraction in M9) |
 | 3 | Reuse Phase 1 retries, backoff and dead-letter queue for model jobs | Done (M1) |
 | 4 | Model calls behind one interface (embedding, LLM, re-ranker), model chosen by configuration | Done for embedding and LLM (M2, [models.md](models.md)); re-ranker in M15 |
-| 5 | Model choice justified, one alternative each | Doing (D1; the 50-chunk test gives the evidence) |
+| 5 | Model choice justified, one alternative each | Doing (D1; the 50-record test gives the evidence: built in M9, runs once the API key is set) |
 | 6 | Cache by content hash: unchanged content is never embedded or extracted twice | Doing (embeddings cached by content hash, M4; extraction in M9) |
 | 7 | Total indexing cost reported | Doing (every call logged with its cost, `GET /ai/usage`, M2; figure in the report, M16) |
 | 8 | Phase 1 gaps fixed and noted in the report (section 4) | Doing (G1–G3 fixed in M1; report in M16) |
@@ -132,10 +132,10 @@ string" gap does not apply.
 | # | Requirement | Status |
 |---|---|---|
 | C1 | `graph/ontology.md` before coding: 4–8 node types, 5–10 edge types with allowed source/target, identity rules | Done (M8: 5 node types, 8 edge types, [ontology.md](../../graph/ontology.md); checked in CI) |
-| C2 | The LLM may only use the ontology's types; no free-form relations | To do |
-| C3 | Extraction per chunk as queued jobs; JSON validated; invalid output rejected and logged | To do |
-| C4 | Selector fields reused instead of asking the LLM | To do |
-| C5 | Provenance for every node and edge: chunk, document version, source URL, supporting text | To do |
+| C2 | The LLM may only use the ontology's types; no free-form relations | Done (M9: five fixed lists in a JSON schema, checked again by `ExtractionValidator`; [extraction.md](extraction.md)) |
+| C3 | Extraction per chunk as queued jobs; JSON validated; invalid output rejected and logged | Done (M9: `extract` queue; one call per course record, which is one chunk on CSU; rejected items logged and stored with reasons) |
+| C4 | Selector fields reused instead of asking the LLM | Done (M9: codes, titles, credits, terms, departments, breadth, MIT topics come from the page) |
+| C5 | Provenance for every node and edge: chunk, document version, source URL, supporting text | Done (M9: `ExtractedFacts`) |
 | C6 | Entity resolution: normalized names, identity rules, aliases kept | To do |
 | C7 | 20 merges hand-checked; number correct reported | To do |
 | C8 | Plain PostgreSQL tables: nodes, edges, aliases, evidence | To do |

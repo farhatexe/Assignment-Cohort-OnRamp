@@ -68,6 +68,7 @@ public sealed class ProcessorHarness : IAsyncDisposable
         services.AddSingleton(new SiteCatalog([Site]));
         services.AddSingleton<IJobPublisher>(Published);
         services.AddSingleton<IIndexPublisher>(PublishedIndex);
+        services.AddSingleton<IExtractPublisher>(new RecordingExtractPublisher());
         services.AddSingleton<IHttpClientFactory>(new FakeClientFactory(web ?? Web, TimeSpan.FromMilliseconds(timeoutMs)));
         services.AddSingleton<IPageFetcher, HttpPageFetcher>();
         services.AddScoped<CrawlCoordinator>();
@@ -192,6 +193,17 @@ public sealed class RecordingIndexPublisher : IIndexPublisher
     public ConcurrentQueue<IndexJob> Jobs { get; } = new();
 
     public Task PublishAsync(IndexJob job, TimeSpan? delay = null, CancellationToken ct = default)
+    {
+        Jobs.Enqueue(job);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class RecordingExtractPublisher : IExtractPublisher
+{
+    public ConcurrentQueue<Scraper.Core.Graph.ExtractJob> Jobs { get; } = new();
+
+    public Task PublishAsync(Scraper.Core.Graph.ExtractJob job, TimeSpan? delay = null, CancellationToken ct = default)
     {
         Jobs.Enqueue(job);
         return Task.CompletedTask;

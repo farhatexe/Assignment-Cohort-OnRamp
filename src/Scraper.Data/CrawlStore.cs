@@ -332,6 +332,10 @@ public sealed class CrawlStore(ScraperDbContext db)
     public Task AddIndexDeadLetterAsync(Guid crawlId, string siteKey, string url, string urlHash, int attempts, string error, string payload, CancellationToken ct) =>
         UpsertDeadLetterAsync(JobKind.Index, crawlId, siteKey, url, urlHash, depth: 0, attempts, error, payload, ct);
 
+    /// <summary>The same for a failed extract job (M9): the job is kept as JSON so a retry sends it again.</summary>
+    public Task AddExtractDeadLetterAsync(Guid crawlId, string siteKey, string url, string urlHash, int attempts, string error, string payload, CancellationToken ct) =>
+        UpsertDeadLetterAsync(JobKind.Extract, crawlId, siteKey, url, urlHash, depth: 0, attempts, error, payload, ct);
+
     private async Task UpsertDeadLetterAsync(
         JobKind kind, Guid crawlId, string siteKey, string url, string urlHash, int depth, int attempts, string error, string? payload, CancellationToken ct)
     {

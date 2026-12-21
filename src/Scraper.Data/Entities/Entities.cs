@@ -253,6 +253,7 @@ public enum JobKind
 {
     Crawl,
     Index,
+    Extract,
 }
 
 /// <summary>
@@ -367,6 +368,104 @@ public class DocumentIndex
     public required string EmbeddingModel { get; set; }
 
     public DateTimeOffset IndexedAt { get; set; }
+}
+
+/// <summary>
+/// One extraction of one course record of one document version (Phase 2, M9): by the rules
+/// (<see cref="Model"/> "rules") or by a model. Rows are never updated: a new version or a changed
+/// prompt adds rows and retires the old ones. Invalid output is kept here with the reasons, for audit.
+/// </summary>
+public class GraphExtraction
+{
+    public const string RulesModel = "rules";
+
+    public long Id { get; set; }
+
+    public Guid DocumentId { get; set; }
+
+    public int DocumentVersion { get; set; }
+
+    public required string SiteKey { get; set; }
+
+    public required string Url { get; set; }
+
+    /// <summary>The record's Course key, for example "csu:CS 445".</summary>
+    public required string CourseKey { get; set; }
+
+    /// <summary>The small chunk where the record starts.</summary>
+    public long? ChunkId { get; set; }
+
+    /// <summary>SHA-256 of what the model read (prompt version and record text): the cache key.</summary>
+    public required string InputHash { get; set; }
+
+    /// <summary>"rules", or the model that extracted, for example claude-haiku-5-5.</summary>
+    public required string Model { get; set; }
+
+    public required string PromptVersion { get; set; }
+
+    /// <summary>Accepted (every item passed), Partial (some rejected), Invalid (not a JSON object), Refused, Rules.</summary>
+    public required string Status { get; set; }
+
+    public int Accepted { get; set; }
+
+    public int Rejected { get; set; }
+
+    /// <summary>JSON: the rejected items and why.</summary>
+    public string? RejectionsJson { get; set; }
+
+    /// <summary>The model's raw answer (null for rules).</summary>
+    public string? Output { get; set; }
+
+    /// <summary>True when the answer came from an earlier extraction of the same input (no model call).</summary>
+    public bool FromCache { get; set; }
+
+    public bool IsCurrent { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset? RetiredAt { get; set; }
+}
+
+/// <summary>
+/// One accepted node or edge with its provenance: the extraction, chunk, document version, URL
+/// and the supporting text. Entity resolution and the graph tables (M10, M11) are built from these.
+/// </summary>
+public class ExtractedFact
+{
+    public long Id { get; set; }
+
+    public long ExtractionId { get; set; }
+
+    public Guid DocumentId { get; set; }
+
+    public int DocumentVersion { get; set; }
+
+    public required string Url { get; set; }
+
+    /// <summary>The small chunk that contains <see cref="Span"/> (or the record's first chunk).</summary>
+    public long? ChunkId { get; set; }
+
+    /// <summary>Node or Edge.</summary>
+    public required string Kind { get; set; }
+
+    public required string Type { get; set; }
+
+    public required string FromKey { get; set; }
+
+    public string? ToKey { get; set; }
+
+    public required string PropertiesJson { get; set; }
+
+    public string? Span { get; set; }
+
+    /// <summary>"rules" or "model".</summary>
+    public required string Source { get; set; }
+
+    public required string Model { get; set; }
+
+    public bool IsCurrent { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 public class AppUser

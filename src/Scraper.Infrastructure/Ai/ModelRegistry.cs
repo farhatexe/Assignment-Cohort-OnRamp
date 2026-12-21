@@ -37,12 +37,19 @@ public sealed class ModelRegistry(IOptions<AiOptions> options, IHttpClientFactor
             throw new InvalidOperationException($"No model configured for role {role} (Ai__Chat__Roles__{role}__Model)");
         }
 
-        IChatModel model = o.Provider.ToLowerInvariant() switch
+        return Chat(role, settings.Model);
+    }
+
+    public IChatModel Chat(ModelRole role, string model)
+    {
+        var o = options.Value.Chat;
+        var effort = o.Roles.TryGetValue(role, out var settings) ? settings.Effort : "medium";
+        IChatModel chat = o.Provider.ToLowerInvariant() switch
         {
-            "claude" => new ClaudeChatModel(_claude.Value, settings.Model, settings.Effort),
-            "fake" => new FakeChatModel(settings.Model),
+            "claude" => new ClaudeChatModel(_claude.Value, model, effort),
+            "fake" => new FakeChatModel(model),
             _ => throw new InvalidOperationException($"Unknown Ai__Chat__Provider '{o.Provider}' (use Claude or Fake)"),
         };
-        return new MeteredChatModel(model, role, log);
+        return new MeteredChatModel(chat, role, log);
     }
 }

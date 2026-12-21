@@ -15,8 +15,8 @@ namespace Scraper.Infrastructure.Queue;
 ///        back to "{name}"/"jobs". This is how backoff works without holding a worker.
 ///
 /// <see cref="Crawl"/> carries "fetch this URL" jobs (Phase 1); <see cref="Index"/> carries
-/// "index this document version" jobs (Phase 2: chunking, embeddings, LLM extraction), so slow
-/// model calls never hold up crawling.
+/// "index this document version" jobs (Phase 2: chunking and embeddings); <see cref="Extract"/> carries
+/// "extract the graph facts of this version" jobs (paid model calls). Slow model calls never hold up crawling.
 /// </summary>
 public sealed class QueueTopology
 {
@@ -26,7 +26,8 @@ public sealed class QueueTopology
 
     public static readonly QueueTopology Crawl = new("crawl");
     public static readonly QueueTopology Index = new("index");
-    public static readonly IReadOnlyList<QueueTopology> All = [Crawl, Index];
+    public static readonly QueueTopology Extract = new("extract");
+    public static readonly IReadOnlyList<QueueTopology> All = [Crawl, Index, Extract];
 
     private QueueTopology(string name)
     {

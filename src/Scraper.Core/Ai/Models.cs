@@ -83,5 +83,8 @@ public interface IModels
 {
     IChatModel Chat(ModelRole role);
 
+    /// <summary>The role's provider and effort, with another model (the 50-record Haiku vs Opus comparison).</summary>
+    IChatModel Chat(ModelRole role, string model);
+
     IEmbeddingModel Embedding { get; }
 }

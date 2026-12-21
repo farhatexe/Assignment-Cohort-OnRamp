@@ -20,8 +20,8 @@ var vectors = await models.Embedding.EmbedAsync(chunks, EmbeddingPurpose.Documen
 *Effort* sets how much the model thinks before answering: more effort is better on hard
 questions and costs more tokens.
 
-The 50-chunk test in M9 checks D1: Haiku's extractions are compared with Opus's before
-the full run.
+The 50-record test in M9 checks D1: Haiku's extractions are compared with Opus's before
+the full run ([extraction.md](extraction.md#the-50-record-test-decision-d1)).
 
 ## Providers
 

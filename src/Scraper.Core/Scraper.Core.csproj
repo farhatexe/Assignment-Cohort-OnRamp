@@ -2,5 +2,8 @@
   <ItemGroup>
     <PackageReference Include="AngleSharp" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The graph's fixed ontology (M8), validated against by extraction (M9). -->
+    <EmbeddedResource Include="..\..\graph\ontology.json" LogicalName="ontology.json" Link="Graph\ontology.json" />
+  </ItemGroup>
 </Project>
-

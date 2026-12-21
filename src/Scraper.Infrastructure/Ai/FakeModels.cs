@@ -24,7 +24,13 @@ public sealed class FakeChatModel(string model, Func<ChatRequest, string>? respo
 
     private static string Canned(ChatRequest request) => request.JsonSchema is null
         ? $"Fake answer to: {request.Prompt[..Math.Min(60, request.Prompt.Length)]}"
-        : request.Operation == "ask" ? CannedAnswer(request.Prompt) : "{}";
+        : request.Operation switch
+        {
+            "ask" => CannedAnswer(request.Prompt),
+            // Valid and empty: without an API key the extraction pipeline runs end to end, finding nothing.
+            "extract" => """{"requires":[],"excludes":[],"crossListed":[],"replaces":[],"topics":[]}""",
+            _ => "{}",
+        };
 
     /// <summary>
     /// For /ask without an API key: one claim that quotes the first line of source [1], marked as

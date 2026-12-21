@@ -36,6 +36,10 @@ public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbCo
 
     public DbSet<DocumentIndex> DocumentIndexes => Set<DocumentIndex>();
 
+    public DbSet<GraphExtraction> GraphExtractions => Set<GraphExtraction>();
+
+    public DbSet<ExtractedFact> ExtractedFacts => Set<ExtractedFact>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // PostgreSQL stores JSON as jsonb (queryable, and Phase 2 can index it). SQL Server uses nvarchar(max).
@@ -151,6 +155,8 @@ public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbCo
             modelBuilder.Ignore<Chunk>();
             modelBuilder.Ignore<EmbeddingCacheEntry>();
             modelBuilder.Ignore<DocumentIndex>();
+            modelBuilder.Ignore<GraphExtraction>();
+            modelBuilder.Ignore<ExtractedFact>();
         }
     }
 
@@ -202,6 +208,37 @@ public class ScraperDbContext(DbContextOptions<ScraperDbContext> options) : DbCo
             e.HasKey(x => new { x.DocumentId, x.Setting });
             e.Property(x => x.Setting).HasMaxLength(20);
             e.Property(x => x.EmbeddingModel).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<GraphExtraction>(e =>
+        {
+            e.Property(x => x.SiteKey).HasMaxLength(100);
+            e.Property(x => x.Url).HasMaxLength(2048);
+            e.Property(x => x.CourseKey).HasMaxLength(200);
+            e.Property(x => x.InputHash).HasMaxLength(64);
+            e.Property(x => x.Model).HasMaxLength(100);
+            e.Property(x => x.PromptVersion).HasMaxLength(20);
+            e.Property(x => x.Status).HasMaxLength(20);
+            e.Property(x => x.RejectionsJson).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.InputHash, x.Model, x.PromptVersion });
+            e.HasIndex(x => new { x.DocumentId, x.Model, x.IsCurrent });
+            e.HasIndex(x => new { x.CourseKey, x.Model }).HasFilter("\"IsCurrent\"");
+        });
+
+        modelBuilder.Entity<ExtractedFact>(e =>
+        {
+            e.Property(x => x.Url).HasMaxLength(2048);
+            e.Property(x => x.Kind).HasMaxLength(10);
+            e.Property(x => x.Type).HasMaxLength(40);
+            e.Property(x => x.FromKey).HasMaxLength(200);
+            e.Property(x => x.ToKey).HasMaxLength(200);
+            e.Property(x => x.PropertiesJson).HasColumnType("jsonb");
+            e.Property(x => x.Source).HasMaxLength(10);
+            e.Property(x => x.Model).HasMaxLength(100);
+            e.HasOne<GraphExtraction>().WithMany().HasForeignKey(x => x.ExtractionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.Type, x.FromKey }).HasFilter("\"IsCurrent\"");
+            e.HasIndex(x => x.ToKey).HasFilter("\"IsCurrent\"");
+            e.HasIndex(x => new { x.DocumentId, x.IsCurrent });
         });
     }
 
