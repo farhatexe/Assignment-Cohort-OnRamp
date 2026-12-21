@@ -92,7 +92,7 @@ string" gap does not apply.
 | 1 | Track declared in the README | Done |
 | 2 | All embedding and LLM work runs as queued jobs on the workers, never inside an API request | Doing (embeddings on the workers from M4; extraction in M9) |
 | 3 | Reuse Phase 1 retries, backoff and dead-letter queue for model jobs | Done (M1) |
-| 4 | Model calls behind one interface (embedding, LLM, re-ranker), model chosen by configuration | Done for embedding and LLM (M2, [models.md](models.md)); re-ranker in M15 |
+| 4 | Model calls behind one interface (embedding, LLM, re-ranker), model chosen by configuration | Done (M2 embedding and LLM, [models.md](models.md); M15 re-ranker, [reranking.md](reranking.md)) |
 | 5 | Model choice justified, one alternative each | Doing (D1; the 50-record test gives the evidence: built in M9, runs once the API key is set) |
 | 6 | Cache by content hash: unchanged content is never embedded or extracted twice | Doing (embeddings cached by content hash, M4; extraction in M9) |
 | 7 | Total indexing cost reported | Doing (every call logged with its cost, `GET /ai/usage`, M2; figure in the report, M16) |
@@ -113,7 +113,7 @@ string" gap does not apply.
 | A9 | Citations to chunks that were not retrieved are removed | Done (M6) |
 | A10 | "The sources do not say" when the answer is not there (refusal) | Done (M6) |
 | A11 | Multi-source answers cite both sites | Done (M6, tested with a scripted model) |
-| A+ | Bonus: re-ranking step and its effect on the metrics (4) | To do |
+| A+ | Bonus: re-ranking step and its effect on the metrics (4) | Doing (M15): cross-encoder re-ranker built and tested ([reranking.md](reranking.md)); the measurement waits for approval to download the model (about 1.1 GB) |
 
 ### Part B — Evaluation (15)
 

@@ -37,7 +37,8 @@ graph tables and traversal: [docs/phase2/graph.md](docs/phase2/graph.md) ·
 GraphRAG answers: [docs/phase2/graph-retrieval.md](docs/phase2/graph-retrieval.md) ·
 Ask page and graph view: [docs/phase2/ui.md](docs/phase2/ui.md) ·
 RAG vs GraphRAG results: [docs/phase2/rag-vs-graphrag.md](docs/phase2/rag-vs-graphrag.md) ·
-links as graph edges: [docs/phase2/link-edges.md](docs/phase2/link-edges.md).
+links as graph edges: [docs/phase2/link-edges.md](docs/phase2/link-edges.md) ·
+re-ranking: [docs/phase2/reranking.md](docs/phase2/reranking.md).
 
 ---
 
@@ -224,7 +225,7 @@ To use the API: `POST /auth/token` with `{"userName":"admin","password":"..."}` 
 | `GET /pages/{id}/raw` | viewer | Last raw HTML, status code and headers |
 | `GET /export?site=` | viewer | All documents of a site as JSON Lines, with older versions ([format](samples/README.md)) |
 | `GET /search?q=&site=` | viewer | Full-text search with ranked, highlighted snippets |
-| `GET /search/hybrid?q=&site=&setting=&limit=` | viewer | Phase 2: keyword + vector search over chunks, fused, with scores |
+| `GET /search/hybrid?q=&site=&setting=&limit=&rerank=` | viewer | Phase 2: keyword + vector search over chunks, fused, with scores; `rerank=true` re-orders them with the cross-encoder |
 | `GET /search/graph?q=&site=&limit=&links=` | viewer | Phase 2: what graph mode retrieves (entities, subgraph, chunks), with no model call; `links=false` leaves out the link edges |
 | `POST /ask` | viewer | Phase 2: answer with numbered citations (URL and snippet), or "The sources do not say." ([answers.md](docs/phase2/answers.md)). `mode: "graph"` answers from the knowledge graph and returns the subgraph used ([graph-retrieval.md](docs/phase2/graph-retrieval.md)) |
 | `GET /stats` | viewer | Queue, workers, counters, recent crawls |

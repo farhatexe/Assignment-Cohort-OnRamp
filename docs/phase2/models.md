@@ -16,6 +16,7 @@ var vectors = await models.Embedding.EmbedAsync(chunks, EmbeddingPurpose.Documen
 | `Answer` | Claude Opus 5.5 (`claude-opus-5-5`) | high | Cited answers |
 | `Judge` | Claude Opus 5.5 | high | Grading answers in the evaluation |
 | Embedding | `nomic-embed-text` v1.5 (768 values) on TEI | — | Vectors for chunks and questions |
+| Re-ranker (M15) | `BAAI/bge-reranker-base` on TEI; off by default | — | Re-orders hybrid search's candidates ([reranking.md](reranking.md)) |
 
 *Effort* sets how much the model thinks before answering: more effort is better on hard
 questions and costs more tokens.
@@ -30,7 +31,8 @@ the full run ([extraction.md](extraction.md#the-50-record-test-decision-d1)).
 | `Claude` | chat | Official Anthropic SDK. JSON answers follow a schema (structured output). Long system prompts can be cached. Opus gets the server-side *refusal fallback*: if it declines in a category that has a recommended fallback model, that model answers in the same call. Haiku 5.5 has no such fallback. |
 | `Tei` | embedding | Default. Hugging Face Text Embeddings Inference, the `embeddings` service in Docker Compose. Runs on the CPU: no cost per call, no text leaves the machine. Adds the `search_document:` / `search_query:` prefixes that nomic expects and returns vectors of length 1. |
 | `Ollama` | embedding | The alternative: the same model on an Ollama server. Not in Docker Compose. |
-| `Fake` | both | For tests and for running without a key or cost. Chat answers are canned. Embeddings are word hashes, so texts that share words get similar vectors. |
+| `Tei` (re-ranker) | re-ranker | The `reranker` service, compose profile `rerank`. A cross-encoder on the CPU; no cost per call. |
+| `Fake` | all | For tests and for running without a key or cost. Chat answers are canned. Embeddings are word hashes, so texts that share words get similar vectors. The re-ranker scores word overlap. |
 
 ## Settings
 
@@ -40,6 +42,7 @@ the full run ([extraction.md](extraction.md#the-50-record-test-decision-d1)).
 | `Ai__Chat__Provider` (`AI_CHAT_PROVIDER` in `.env`) | `Claude` (or `Fake`) |
 | `Ai__Chat__Roles__{Role}__Model`, `__Effort` | see the table above |
 | `Ai__Embedding__Provider`, `__Model`, `__Dimensions`, `__Url` | `Tei`, `nomic-ai/nomic-embed-text-v1.5`, `768`, `http://embeddings:80` |
+| `Ai__Rerank__Provider` (`AI_RERANK_PROVIDER`), `__Model`, `__Url` | `None`, `BAAI/bge-reranker-base`, `http://reranker:80` |
 | `Ai__Prices__{model}__Input`, `__Output`, `__CacheRead`, `__CacheWrite` | USD per million tokens, see below |
 
 Services start without a key. Only a call that needs Claude fails when the key is missing.
