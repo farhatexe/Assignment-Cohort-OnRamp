@@ -84,11 +84,15 @@ public sealed partial class GraphRetriever(ScraperDbContext db, GraphQueries gra
         }
 
         var seeds = await FindSeedsAsync(question, institution, ct);
-        if (seeds.Count == 0)
+        if (seeds.All(s => s.Type == "Institution"))
         {
-            seeds = await SeedsFromSearchAsync(question, site, ct);
-            if (seeds.Count > 0)
+            // Only an institution named ("at Toronto"): it is the scope, not the subject; a walk from it
+            // reaches arbitrary departments. Search within it instead (M15: a course that was not crawled).
+            var scoped = site ?? (seeds.Count == 1 ? Ontology.Default.Institutions[seeds[0].Key].Site : null);
+            var found = await SeedsFromSearchAsync(question, scoped, ct);
+            if (found.Count > 0)
             {
+                seeds = found;
                 warnings.Add("The question names no course, department or topic of the graph; the walk starts from the courses on the best-matching pages.");
             }
         }
