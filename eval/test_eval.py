@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import check_questions
 import run_eval
@@ -145,6 +146,52 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(5, s["overall"]["questions"])
         self.assertIn("| single_fact | 3 | 67% | - | 33% | 33% | - | 0 | 1 |",
                       run_eval.markdown(s, {"setting": "small", "retrievalOnly": False, "finishedAt": "t", "commit": "c", "judgeModel": "m", "judgeCostUsd": 0.1}))
+
+    def test_an_interrupted_run_keeps_its_answers_and_asks_only_the_rest(self):
+        """The whole run command against a fake API: a crash, then a failed answer, then a complete run."""
+        asked = []
+        plan = {"crash_at": "ms01", "fail": "sf02"}
+        ids = {q["question"]: q["id"] for q in QUESTIONS}
+
+        class FakeApi:
+            def __init__(self, *_):
+                pass
+
+            def hybrid(self, *_, **__):
+                return 200, {"items": [], "warnings": []}
+
+            def ask(self, question, *_):
+                asked.append(ids[question])
+                if ids[question] == plan["crash_at"]:
+                    raise ConnectionError("Docker stopped")
+                if ids[question] == plan["fail"]:
+                    return 503, {"title": "The answer model is unavailable"}
+                return 200, {"answerable": True, "text": "A. [1]", "warnings": [], "model": "small-model"}
+
+        command = ["run", "--no-judge", "--label", "local", "--resume"]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(run_eval, "Api", FakeApi), mock.patch.object(run_eval, "ROOT", Path(tmp)), \
+                mock.patch.dict("os.environ", {"SCRAPER_PASSWORD": "x"}), contextlib.redirect_stdout(io.StringIO()):
+            (Path(tmp) / "eval").mkdir()
+            (Path(tmp) / "eval" / "questions.json").write_text(json.dumps({"questions": QUESTIONS}), encoding="utf-8")
+            out = Path(tmp) / "eval" / "results" / "small-local"
+            with self.assertRaises(ConnectionError):
+                run_eval.main(command)
+            before = len(asked) - 1  # every answer before the crash; one of them failed
+
+            asked.clear()
+            plan["crash_at"] = None
+            with self.assertRaises(SystemExit):
+                run_eval.main(command)  # sf02 failed again: not finished
+            self.assertEqual(len(QUESTIONS) - (before - 1), len(asked))
+            self.assertFalse((out / "summary.json").exists())
+
+            asked.clear()
+            run_eval.main([*command, "--keep-failures"])  # the last try: asks sf02 only and records the error
+            self.assertEqual(["sf02"], asked)
+            rows = [json.loads(line) for line in (out / "raw.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([q["id"] for q in QUESTIONS], [r["id"] for r in rows])
+            self.assertEqual(1, json.loads((out / "summary.json").read_text(encoding="utf-8"))["overall"]["errors"])
+            self.assertFalse((out / "progress.jsonl").exists())
 
     def test_an_answer_built_from_keyword_only_search_counts_as_degraded(self):
         row = {"hybridWarnings": [], "answer": {"warnings": ["Vector search is unavailable (slow); these are keyword results only."]}}

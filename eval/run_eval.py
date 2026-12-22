@@ -391,7 +391,7 @@ def run(args):
         verdict = (row.get("judgement") or {}).get("verdict", "")
         print(f"{q['id']}: recall@5={row['recallAt5']} {verdict} {row.get('askSeconds', '')}", flush=True)
 
-    if args.resume and any(degraded(r) or r.get("askStatus", 200) != 200 for r in rows):
+    if args.resume and not args.keep_failures and any(degraded(r) or r.get("askStatus", 200) != 200 for r in rows):
         sys.exit("Some answers failed or used keyword-only search: run the same command again to repeat only those.")
 
     order = {q["id"]: i for i, q in enumerate(questions)}
@@ -406,9 +406,9 @@ def run(args):
     }
     summary = write_results(out, rows, meta)
     progress.unlink()
-    degraded = summary["overall"]["vectorDegraded"]
-    if degraded:
-        print(f"WARNING: {degraded} of {len(rows)} questions fell back to keyword-only search (the embedding server was busy "
+    keyword_only = summary["overall"]["vectorDegraded"]
+    if keyword_only:
+        print(f"WARNING: {keyword_only} of {len(rows)} questions fell back to keyword-only search (the embedding server was busy "
               "or down). These numbers do not measure hybrid search: run again when indexing has finished.")
 
 
@@ -441,6 +441,8 @@ def main(argv=None):
                             help="ask for answers but do not call the paid judge; grade them later with apply-grades")
     run_parser.add_argument("--label", help="added to the results folder's name, e.g. local")
     run_parser.add_argument("--resume", action="store_true", help="continue an interrupted run")
+    run_parser.add_argument("--keep-failures", action="store_true",
+                            help="with --resume: finish even if some answers failed; they count as errors")
     grades_parser = commands.add_parser("apply-grades", help="add a reader's verdicts (grades.csv) to a --no-judge run")
     grades_parser.add_argument("folder")
     grades_parser.add_argument("--by", required=True, help="who graded the answers; shown in the summary")
