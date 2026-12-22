@@ -28,7 +28,7 @@ Swagger ┘     │                └─ worker N ─┘
 citations to the source pages. A knowledge graph of courses and their prerequisites, extracted
 by an LLM, answers multi-hop questions; hybrid search (keywords + vectors) is the baseline it is
 compared with. Built and tested; the paid model runs wait for approval.
-**Report: [docs/phase2/report.md](docs/phase2/report.md)** ·
+**Report: [docs/phase2/report.pdf](docs/phase2/report.pdf)** ([source](docs/phase2/report.md)) ·
 architecture: [docs/phase2/architecture.md](docs/phase2/architecture.md) ·
 demo script: [docs/phase2/demo.md](docs/phase2/demo.md) ·
 database dump: [docs/phase2/database-dump.md](docs/phase2/database-dump.md) ·
@@ -289,7 +289,7 @@ src/
 config/sites.json         site definitions
 docker/                   entrypoint, secrets generator, SQL Server image
 scripts/                  smoke test (CI), scaling benchmark, export, autoscaler,
-                          report-pdf (rebuilds docs/report.pdf: npm ci, then npm run build)
+                          report-pdf (rebuilds the report PDFs: npm ci, then npm run build and npm run build:phase2)
 samples/                  sample export: cleaned documents as JSON Lines
 ```
 

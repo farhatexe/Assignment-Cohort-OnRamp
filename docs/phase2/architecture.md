@@ -6,7 +6,7 @@ PostgreSQL only (decision D4). Phase 1's own diagrams are in [../architecture.md
 ## Containers
 
 ```mermaid
-flowchart LR
+flowchart TB
     user([Browser user]) --> web[web<br/>Ask page, graph view]
     client([API client / Swagger]) --> api
     web -->|JWT| api[api<br/>/search/hybrid, /search/graph,<br/>/ask, /graph/*]

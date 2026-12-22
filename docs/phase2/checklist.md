@@ -90,13 +90,13 @@ string" gap does not apply.
 | # | Requirement | Status |
 |---|---|---|
 | 1 | Track declared in the README | Done |
-| 2 | All embedding and LLM work runs as queued jobs on the workers, never inside an API request | Doing (embeddings on the workers from M4; extraction in M9) |
+| 2 | All embedding and LLM work runs as queued jobs on the workers, never inside an API request | Done (embeddings M4, extraction M9, both on the workers). A request makes only the question's embedding, the optional re-ranking and the one answer call |
 | 3 | Reuse Phase 1 retries, backoff and dead-letter queue for model jobs | Done (M1) |
 | 4 | Model calls behind one interface (embedding, LLM, re-ranker), model chosen by configuration | Done (M2 embedding and LLM, [models.md](models.md); M15 re-ranker, [reranking.md](reranking.md)) |
-| 5 | Model choice justified, one alternative each | Doing (D1; the 50-record test gives the evidence: built in M9, runs once the API key is set) |
-| 6 | Cache by content hash: unchanged content is never embedded or extracted twice | Doing (embeddings cached by content hash, M4; extraction in M9) |
-| 7 | Total indexing cost reported | Doing (every call logged with its cost, `GET /ai/usage`, M2; figure in the report, M16) |
-| 8 | Phase 1 gaps fixed and noted in the report (section 4) | Doing (G1–G3 fixed in M1; report in M16) |
+| 5 | Model choice justified, one alternative each | Done ([report.md](report.md#3-models-alternatives-cost-r3)). The 50-record Haiku vs Opus test that would confirm D1 is built but not run: it is paid |
+| 6 | Cache by content hash: unchanged content is never embedded or extracted twice | Done (embeddings M4, extraction M9; tests `Unchanged_text_is_never_embedded_twice…` and `The_same_input_is_never_sent_twice…`) |
+| 7 | Total indexing cost reported | Done (every call logged with its cost, `GET /ai/usage`, M2). Indexing cost **$0**: the embeddings run locally ([report.md](report.md#3-models-alternatives-cost-r3)) |
+| 8 | Phase 1 gaps fixed and noted in the report (section 4) | Done (G1–G3 in M1, G4–G5 in M9; section 4 above and [report.md](report.md#9-phase-1-gaps-fixed)) |
 
 ### Part A — RAG core (25)
 
@@ -122,10 +122,10 @@ string" gap does not apply.
 | B1 | `eval/questions.json`: 30 questions with expected answer and source URLs, each checked against the pages | Done (M7, [evaluation.md](evaluation.md); checked in CI) |
 | B2 | Categories: 10 single fact, 6 multi-source, 8 multi-hop, 2 listing, 4 unanswerable | Done (M7) |
 | B3 | Runner script calls the API for every question | Done (M7, `eval/run_eval.py`) |
-| B4 | Recall@5 per category | Doing: built; run once the index is complete (free) |
-| B5 | Answer correctness per category (LLM judge; 10 answers hand-checked, agreement reported) | Doing: built; run needs the API key and approval (about $4–5) |
-| B6 | Refusal rate on unanswerable questions | Doing: built; run with B5 |
-| B7 | Raw results saved so the numbers can be reproduced | Doing: `raw.jsonl` per setting; saved when the runs happen |
+| B4 | Recall@5 per category | Done: `small` 100%, `large` 92% ([small](../../eval/results/comparison.md), [large](../../eval/results/comparison-large.md), [report.md](report.md#5-evaluation-r5)) |
+| B5 | Answer correctness per category (LLM judge; 10 answers hand-checked, agreement reported) | Built, **not run**: it needs paid Claude calls (about $4–5) |
+| B6 | Refusal rate on unanswerable questions | Built, **not run**: paid, runs with B5 |
+| B7 | Raw results saved so the numbers can be reproduced | Done: `raw.jsonl` for every run in `eval/results/`; the judged runs will add theirs |
 
 ### Part C — Track 1: GraphRAG (30)
 
@@ -155,7 +155,7 @@ string" gap does not apply.
 | U3 | `GET /graph/nodes/{id}/neighbors?depth=` | Done (M11, with `types`, `direction`, evidence) |
 | U4 | Same authentication as Phase 1; all endpoints in Swagger | Done (`/ask` and the ten `/graph` endpoints use the Phase 1 tokens and roles, and appear in Swagger) |
 | U5 | Ask page: question box, answer with numbered citations that open the source page; RAG / GraphRAG toggle | Done (M13: [ui.md](ui.md)) |
-| U6 | Graph view: search a node, see its neighborhood (Cytoscape.js); clicking an edge shows its source URLs | Done (M13: page and tests; the drawing is still to be seen in a browser that can reach the CDN) |
+| U6 | Graph view: search a node, see its neighborhood (Cytoscape.js); clicking an edge shows its source URLs | Done (M13; the drawing library ships with the app, and the drawing and edge clicks were checked in Chrome) |
 
 ### Report, video, deliverables (15)
 

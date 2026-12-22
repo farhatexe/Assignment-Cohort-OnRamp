@@ -1,19 +1,22 @@
-// Builds docs/report.pdf from docs/report.md.
+// Builds docs/report.pdf from docs/report.md, or the PDF beside any other Markdown file under docs/.
 //   cd scripts/report-pdf; npm ci; npm run build
+//   npm run build -- phase2/report.md phase2/architecture.md   (files after the first are appended)
 // Markdown -> HTML with marked, Mermaid diagrams drawn by mermaid in the page, printed to PDF by a
 // local Chrome or Edge through puppeteer-core (no browser is downloaded). Set CHROME_PATH to use
 // another browser.
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { marked } from "marked";
 import puppeteer from "puppeteer-core";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const docs = resolve(here, "../../docs");
-const source = join(docs, "report.md");
-const output = join(docs, "report.pdf");
+const root = resolve(here, "../..");
+const repository = "https://github.com/farhatexe/Assignment-Cohort-OnRamp/blob/main/";
+const [source, ...appended] = (process.argv.length > 2 ? process.argv.slice(2) : ["report.md"]).map((file) => resolve(root, "docs", file));
+const docs = dirname(source); // relative links and images start here
+const output = source.replace(/\.md$/, ".pdf");
 
 const browsers = [
   process.env.CHROME_PATH,
@@ -27,7 +30,15 @@ const executablePath = browsers.find((path) => existsSync(path));
 if (!executablePath) throw new Error("No Chrome or Edge found: set CHROME_PATH");
 
 const escape = (text) => text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+// A link to another file of the repository would point at this machine: point it at GitHub instead.
+const repositoryLink = (href) =>
+  /^([a-z][a-z0-9+.-]*:|#|\/\/)/i.test(href)
+    ? href
+    : new URL(relative(root, docs).replaceAll("\\", "/") + "/" + href, repository).href;
 marked.use({
+  walkTokens(token) {
+    if (token.type === "link") token.href = repositoryLink(token.href);
+  },
   renderer: {
     code({ text, lang }) {
       return lang === "mermaid"
@@ -48,7 +59,9 @@ const html = `<!DOCTYPE html>
 <style>${readFileSync(join(here, "style.css"), "utf8")}</style>
 </head>
 <body>
-${marked.parse(markdown)}
+${[markdown, ...appended.map((file) => readFileSync(file, "utf8"))]
+  .map((text) => marked.parse(text))
+  .join('<section style="break-before: page"></section>')}
 </body>
 </html>`;
 

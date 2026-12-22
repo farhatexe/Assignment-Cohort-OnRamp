@@ -11,7 +11,7 @@ university course catalogs:
 
 Every requirement is mapped to its module and status in [checklist.md](checklist.md).
 
-**Where it stands (2026-12-21).** Everything is built and tested, and $0 has been spent. Four
+**Where it stands (2026-12-22).** Everything is built and tested, and $0 has been spent. Four
 steps call Claude and wait for an API key and approval:
 
 | Paid step | Estimate |
@@ -74,7 +74,7 @@ chosen by configuration. Tests use fake models only. Every call is logged with i
 (`ModelCalls`, `GET /ai/usage`). A spending cap stops extraction at `Extraction__MaxCostUsd`.
 
 **Cost so far: $0.**
-- 1,782 embedding calls (2.4 M tokens) ran locally.
+- About 1,900 embedding calls (2.4 M tokens) and 62 re-ranking calls ran locally.
 - Extraction and answers ran on the free fake model.
 
 The estimated total for the paid steps is about $11. Details: [models.md](models.md),
@@ -191,7 +191,18 @@ The final dump is made after the paid runs. Details: [database-dump.md](database
   so one page or university can fill the top 5. It takes about 23 seconds per question on a laptop
   CPU, so it is off by default ([reranking.md](reranking.md)).
 
-## 9. Limits
+## 9. Phase 1 gaps fixed
+
+| Gap in Phase 1 | Fix |
+|---|---|
+| No pgvector in the PostgreSQL image | Our own image: `postgres:17-alpine` + pgvector |
+| The dead-letter table only knew crawl jobs | Dead letters of any kind, with the job kept for retry |
+| Nothing happened when a page changed | A new version queues an index job |
+| Toronto and MIT fields (requirements, topics) only as text | Read from the stored blocks, without crawling again |
+
+Details: [index-jobs.md](index-jobs.md), [extraction.md](extraction.md).
+
+## 10. Limits
 
 - **Coverage.** Toronto pages name 708 courses; 443 were crawled (decision D5, proposed). A
   question about an uncrawled course has no page to cite.
@@ -199,12 +210,10 @@ The final dump is made after the paid runs. Details: [database-dump.md](database
   the model, and the answers are not graded.
 - **Small samples.** Eight multi-hop questions, and the six new ones. The percentages move 12
   points per question.
-- **The graph drawing** loads Cytoscape.js from a CDN. It was not seen in the sandbox browser,
-  which could not reach it; the page falls back to an edge table.
 
-## 10. Video (R8)
+## 11. Video (R8)
 
-The script is in [demo.md](demo.md), and you record it. It covers:
+The script is in [demo.md](demo.md). It covers:
 - single-fact, multi-source and multi-hop questions with citations;
 - a refusal;
 - a changed page updating the answer;

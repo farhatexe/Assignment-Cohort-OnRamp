@@ -1,10 +1,11 @@
 {
   "name": "report-pdf",
   "private": true,
-  "description": "Builds docs/report.pdf from docs/report.md (Mermaid diagrams drawn, printed by a local Chrome or Edge)",
+  "description": "Builds docs/report.pdf and docs/phase2/report.pdf from their Markdown (Mermaid diagrams drawn, printed by a local Chrome or Edge)",
   "type": "module",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "build:phase2": "node build.mjs phase2/report.md phase2/architecture.md"
   },
   "dependencies": {
     "marked": "18.4.1",

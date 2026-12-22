@@ -120,10 +120,10 @@ by the citation check.
    docker compose exec testsite sh -c "sed -i 's/9:00 to 18:00/9:00 to 19:00/' /app/pages/opening-hours.html"
    ```
 
-3. In the UI, start an **Incremental** crawl of testsite-pages. The changed page gets version 2.
+3. In the UI, start an **Incremental** crawl of testsite-pages. The changed page gets a new version.
    The new version queues an index job, which chunks and embeds it. The old version's chunks
    are no longer current.
-4. Ask again: **9:00 to 19:00**, citing version 2 of the same URL.
+4. Ask again: **9:00 to 19:00**, citing the new version of the same URL.
 
 ## 7. Graph view (7:15 – 8:15)
 
@@ -158,5 +158,5 @@ Open [rag-vs-graphrag.md](rag-vs-graphrag.md):
 |---|---|
 | An answer says *Fake answer* | The stack runs the free fake. Restart with the real model: `docker compose up -d api worker web` (no `AI_CHAT_PROVIDER=Fake`), with the key in `.env`. |
 | The opening-hours answer still says 18:00 | The index job has not run yet. Check `GET /index/status`, then ask again. |
-| The graph view says the drawing library did not load | The browser cannot reach the CDN (cdn.jsdelivr.net). Use another network; the edge table under the drawing still lists everything ([ui.md](ui.md)). |
+| The graph view does not draw | Reload the page. The edge table under the drawing still lists everything ([ui.md](ui.md)). |
 | Graph mode finds no seed | Name the course by its code, for example "CSC311H1". |
