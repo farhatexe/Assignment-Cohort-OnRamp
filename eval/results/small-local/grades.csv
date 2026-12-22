@@ -1,0 +1,22 @@
+id,verdict,reason
+sf01,correct,Gives CSC411H1.
+sf02,correct,Gives 24 lecture and 24 tutorial hours.
+sf03,correct,Says it is only offered in the Fall term.
+sf04,correct,Gives CHEM 113 or CHEM 120.
+sf05,correct,Gives 4 credits and the Spring term.
+sf06,correct,"Says only graduates, with graduate standing, may take it."
+sf07,correct,Says credit is not allowed for both.
+sf08,correct,Gives Spring 2010 and undergraduate.
+sf09,correct,Gives graduate and undergraduate.
+sf10,correct,Gives January IAP 2011.
+ms01,correct,Says both courses cover eigenvalues.
+ms02,correct,Says neither course expects prior programming experience.
+ms03,partially_correct,Gives the 4 credits of CS 445 but not the hours of CSC311H1.
+ms05,partially_correct,"Right about CHEM 341 and its 3 credits, but says nothing about CHM247H1."
+ms06,correct,Says both courses cover clustering.
+mh04,correct,"Names MAT223H1 and its requirement, high school level calculus."
+mh05,correct,Names STA314H1 with 36 lecture and 12 tutorial hours; the detail on STA414H1 is extra.
+mh06,correct,"Names CS 345, offered in Fall and Spring."
+mh08,incorrect,"Names CHEM 113 but not its title, and says the sources do not give its terms."
+ls01,correct,Lists all five types.
+ls02,correct,Lists all six exclusions.
