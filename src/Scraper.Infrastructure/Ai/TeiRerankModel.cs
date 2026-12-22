@@ -26,17 +26,23 @@ public sealed class TeiRerankModel(HttpClient http, RerankOptions options) : IRe
             return new RerankResponse([], ModelUsage.None);
         }
 
-        // Each text is scored on its own against the query, so batches do not change the scores.
+        // Each text is scored on its own against the query, so neither batches nor their order change
+        // the scores. Sorted by length, as for embeddings: the server pads a batch to its longest text.
         var url = new Uri(new Uri(options.Url.TrimEnd('/') + "/"), "rerank");
-        var scores = new List<double>(texts.Count);
+        var scores = new double[texts.Count];
         long tokens = 0;
-        foreach (var batch in texts.Chunk(Math.Max(1, options.BatchSize)))
+        foreach (var part in Enumerable.Range(0, texts.Count).OrderBy(i => texts[i].Length).Chunk(Math.Max(1, options.BatchSize)))
         {
+            var batch = part.Select(i => texts[i]).ToArray();
             using var response = await http.PostAsJsonAsync(url, new RerankRequest(query, batch), ct);
             response.EnsureSuccessStatusCode();
             var ranks = await response.Content.ReadFromJsonAsync<List<Rank>>(ct)
                 ?? throw new InvalidOperationException("The re-ranking server returned an empty response");
-            scores.AddRange(InOrder(ranks, batch.Length));
+            foreach (var (index, score) in part.Zip(InOrder(ranks, batch.Length)))
+            {
+                scores[index] = score;
+            }
+
             tokens += response.Headers.TryGetValues("x-compute-tokens", out var values) &&
                 long.TryParse(values.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
                     ? n

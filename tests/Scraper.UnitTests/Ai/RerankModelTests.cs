@@ -34,9 +34,10 @@ public sealed class RerankModelTests
             .EnumerateArray().Select((t, i) => $$"""{"index":{{i}},"score":{{t.GetString()}}}""").Reverse()) + "]");
         var model = new TeiRerankModel(new HttpClient(handler), new RerankOptions { Url = "http://reranker.test" });
 
-        var result = await model.RerankAsync("q", [.. Enumerable.Range(0, 60).Select(i => $"{i}")]);
+        var numbers = Enumerable.Range(0, 60).Select(i => 159 - (3 * i)).ToList(); // 159 down to -18: mixed lengths, longest first
+        var result = await model.RerankAsync("q", [.. numbers.Select(i => $"{i}")]);
 
-        Assert.Equal(Enumerable.Range(0, 60).Select(i => (double)i), result.Scores);
+        Assert.Equal(numbers.Select(i => (double)i), result.Scores); // sent sorted by length, returned in the caller's order
         Assert.Equal(2, handler.Requests.Count); // 32 + 28
     }
 
