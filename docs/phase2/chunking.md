@@ -79,7 +79,7 @@ course question a little, and it crowds out the course's own page:
 `small` keeps one course per chunk, so the course's own record wins.
 
 **Choice: `small`** for search, answers and graph evidence. `large` stays indexed for the
-comparison. Graded answers were not measured, because that run is paid.
+comparison. Graded answers were measured on `small` only ([local-model.md](local-model.md#results-on-the-30-questions)).
 
 ## Known limits
 

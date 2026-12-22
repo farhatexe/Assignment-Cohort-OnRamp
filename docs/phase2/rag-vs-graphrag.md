@@ -7,9 +7,9 @@ The 30 questions of [evaluation.md](evaluation.md) were run through both modes:
 
 Each question is scored on the chunks the answer model would see.
 
-**Scope.** The numbers below are about **retrieval only**. The graded answers and the model's facts
-(requirements, exclusions, cross-listings, topics) need paid model runs, which were not made. So
-this page compares what each mode finds, not how good its answers are.
+**Scope.** Two things are compared: what each mode finds (all 30 questions), and the answers a free
+local model writes from it ([below](#graded-answers)). The model's facts (requirements, exclusions,
+cross-listings, topics) need a paid run, which was not made.
 
 ## Measures
 
@@ -17,7 +17,7 @@ this page compares what each mode finds, not how good its answers are.
 |---|---|
 | Recall@5 | **one** expected page is among the top 5 chunks |
 | Complete@5 | **every** expected page is among the top 5 chunks. A multi-source or multi-hop answer needs all of them |
-| Correct, refusal rate | from judged answers; **not measured** |
+| Correct, refusal rate | from graded answers of the free local model |
 
 ## Results (retrieval only)
 
@@ -73,11 +73,58 @@ already beats RAG where the question names its entities. At M14 it could not fol
 one-hop neighborhood is dozens of courses, and they crowd out better chunks. Re-ranking
 (M15) was measured on hybrid search only, not on the graph's chunks ([reranking.md](reranking.md)).
 
+## Graded answers
+
+Free local model (Qwen3.5 4B), 30 questions in each mode, run on 2026-12-22. Share of **correct**
+answers:
+
+| Category | Questions | RAG | GraphRAG |
+|---|---:|---:|---:|
+| single fact | 10 | 100% | 100% |
+| multi-source | 6 | 50% (+33% partly) | **83%** (+17% partly) |
+| multi-hop | 8 | **38%** | 12% |
+| listing | 2 | **100%** | 0% (+50% partly) |
+| unanswerable (refused, as it should be) | 4 | 100% | 100% |
+| **overall** | 30 | **73%** (+7% partly) | 67% (+7% partly) |
+
+Files: `eval/results/small-local/` and `graph-local/`, side by side in
+[comparison-local.md](../../eval/results/comparison-local.md). Who graded and how:
+[local-model.md](local-model.md#results-on-the-30-questions).
+
+**GraphRAG wins multi-source and does not win multi-hop.** Overall the two differ by two questions,
+too few to call a winner. To see why, we checked whether the passages holding the answer were
+among the sources the model was shown:
+
+| | RAG | GraphRAG |
+|---|---:|---:|
+| Every needed passage shown | 19 of 26 | **22 of 26** |
+| Correct when it was | 18 of 19 | 16 of 22 |
+| Not fully correct: a passage was missing | 7 | 4 |
+| Not fully correct: the model missed it | 1 | 6 |
+
+- **RAG fails in the search.** With the right passages it almost always answers correctly.
+- **GraphRAG finds more, and the small model uses it less well.** In mh01 to mh04 all passages were
+  there and the model still said "The sources do not say". RAG answered mh04 correctly from the same
+  two pages. A likely reason is the longer prompt: graph mode adds up to 40 facts, most of them links
+  that "do not say why". We did not test that.
+- **Complete@5 hides four GraphRAG misses.** It counts pages, not passages:
+
+| Question | Page found | Passage missing | Why |
+|---|---|---|---|
+| mh06, mh07, mh08 | The CSU subject page | The record of the second course (CS 345, CS 165, CHEM 113) | One CSU page holds a whole subject, and CSU has no course links. The step needs `REQUIRES`, which only the model extraction gives |
+| ls02 | CSC311H1's page | Its "Exclusion" paragraph | That page is two chunks. Graph mode shows only the one that holds the course's record |
+
+So GraphRAG's 100% Complete@5 means "right page". Counted by passage it is 22 of 26 (85%), against
+19 of 26 (73%) for RAG. These counts use every source shown (up to 8), not just the top 5.
+
+**What would help:** the model extraction for CSU's requirements, all chunks of a named course's
+page, fewer link facts in the prompt, and a stronger answer model. None of these is measured.
+
 ## Not run (paid)
 
 1. The paid extraction run, about $3. Then the graph is rebuilt automatically, and the
    retrieval-only runs are free to repeat.
-2. Answers and judge for both modes, 2 × 30 questions:
+2. Answers by Claude and the paid judge for both modes, 2 × 30 questions:
    ```
    python eval/run_eval.py run --setting small
    python eval/run_eval.py run --mode graph

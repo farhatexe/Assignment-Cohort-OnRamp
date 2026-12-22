@@ -2,7 +2,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\run-local-eval.ps1
 #
-# About 3.5 hours on a laptop CPU. Free: it never calls Claude. It starts Docker if needed, keeps the PC
+# About 2 hours on a laptop CPU, longer if it is busy. Free: it never calls Claude. It starts Docker if needed, keeps the PC
 # awake (plugged in, lid open), saves every answer, and puts the normal stack back at the end.
 # Interrupted? Run it again: it continues where it stopped. See docs/phase2/local-model.md.
 $ErrorActionPreference = 'Stop'

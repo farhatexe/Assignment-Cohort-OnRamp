@@ -81,9 +81,11 @@ real cost is logged: answers in `ModelCalls` (`GET /ai/usage`), and the judge in
 ## Results
 
 Retrieval was measured on all 30 questions, in both modes:
-[rag-vs-graphrag.md](rag-vs-graphrag.md). Answer correctness and the refusal rate were **not
-measured**: the paid run was not made. Without a paid judge, `--no-judge` saves the answers of the
-free local model for a person to grade ([local-model.md](local-model.md#the-evaluation-with-this-model)).
+[rag-vs-graphrag.md](rag-vs-graphrag.md). Answer correctness and the refusal rate were measured with
+the free local model: RAG 73% correct, GraphRAG 67%, and all four unanswerable questions refused in
+both modes. The paid run (Claude and the judge) was not made. Instead, `--no-judge` saved the answers,
+Claude Code graded them with the judge's rubric, and `apply-grades` added the verdicts
+([local-model.md](local-model.md#results-on-the-30-questions)).
 
 `raw.jsonl` keeps every request and response: the top 5 chunks with their scores, the full
 answer, and the verdict with its reason. The summary can be recomputed from it.

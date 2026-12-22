@@ -13,14 +13,14 @@ indexed data.
 ## Before recording (not part of the 10 minutes)
 
 1. **Choose the answer model.**
-   - **Free (no key):** the local model. An answer takes 3 to 4 minutes on a laptop CPU, so cut the
+   - **Free (no key):** the local model. An answer takes about 2 minutes on a laptop CPU, sometimes more, so cut the
      waiting time out of the video, and close other programs first.
    - **Paid:** Claude Opus 5.5, about ten questions for under $1. The key goes in `.env` only:
      `ANTHROPIC_API_KEY=...`.
-2. **Try every question once before recording.** The local model is weaker than Claude: in a trial it
-   got the single-fact and multi-source questions right and missed a multi-hop one
-   ([local-model.md](local-model.md#trial-four-questions)). If it misses one, show the sources and
-   the graph facts it was given, and say so.
+2. **Try every question once before recording.** The local model answered the Phase 2 questions below
+   as described in the evaluation run ([local-model.md](local-model.md#results-on-the-30-questions)).
+   Keep to them: it misses most other multi-hop questions. If it misses one, show the sources and the
+   graph facts it was given, and say so.
 3. Start the stack. With the free model:
 
    ```powershell
@@ -89,7 +89,7 @@ Ask in mode **RAG**:
 > How many credits is Colorado State's CS 445 Introduction to Machine Learning, and what are the
 > hours of the University of Toronto's CSC311H1 Introduction to Machine Learning?
 
-The sources list shows mostly one site. Switch to **GraphRAG** and ask again: both courses are
+RAG gives the 4 credits and says the hours are missing: its sources are mostly one site. Switch to **GraphRAG** and ask again: both courses are
 seeds, and the answer cites the CSU catalog **and** the Toronto page. Say why: graph mode starts
 from every course the question names. On the 30 questions, both expected pages were in the top 5
 for 6 of 6 multi-source questions in graph mode, and 1 of 6 with RAG.
@@ -98,15 +98,14 @@ for 6 of 6 multi-source questions in graph mode, and 1 of 6 with RAG.
 
 Mode **GraphRAG**:
 
-> Which probability distributions are covered by the St. George course that is the prerequisite
-> of the University of Toronto's STA261H1?
+> CSC311H1 at the University of Toronto cannot be combined with a STA course on statistical methods
+> for machine learning. What are that STA course's hours?
 
 Show:
-- the seed STA261H1;
-- the fact *STA261H1 LINKS_TO STA257H1*, from Phase 1's links (the model extraction, which was not
-  run, would add *REQUIRES*);
-- the answer citing both pages: STA257H1 covers the binomial, geometric, Poisson and normal
-  distributions;
+- the seed CSC311H1: the question never gives the second course's code;
+- the fact that links CSC311H1 and STA314H1, from Phase 1's links (the model extraction, which was
+  not run, would add *EXCLUDES*);
+- the answer, citing STA314H1's page: 36 lecture and 12 tutorial hours;
 - the small subgraph drawn under the answer.
 
 ## 5. A question the pages cannot answer (5:00 – 5:45)
@@ -151,7 +150,9 @@ Open [rag-vs-graphrag.md](rag-vs-graphrag.md):
 - the per-category table;
 - Complete@5 overall: 69% for RAG, 100% for GraphRAG after M15;
 - the three failures examined, and what fixed them;
-- what was not measured, and why: the answers are not graded, because no paid run was made;
+- the graded answers of the free local model: RAG 73% correct, GraphRAG 67%, every unanswerable
+  question refused, and why GraphRAG does not win multi-hop;
+- what was not measured, and why: answers by Claude and the paid judge, because no paid run was made;
 - the total cost from `GET /ai/usage` (every model call, by role and model).
 
 ## 9. Wrap up (9:15 – 10:00)

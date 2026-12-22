@@ -17,7 +17,7 @@ listed here and never given a number below:
 
 | Not measured | Why | What we have instead |
 |---|---|---|
-| Answer correctness and refusal rate over the 30 questions | Needs about 60 real answers and a judge (about $6 with Claude) | Retrieval measured on all 30 questions in both modes; a trial of four questions with a free local model (section 5) |
+| Answers written by Claude and graded by the paid judge | About 60 answers and a judge (about $6) | All 30 questions answered in both modes by a free local model, graded by Claude Code (section 5) |
 | Relations read by the model: `REQUIRES`, `EXCLUDES`, topics | 7,883 calls (about $3 with Claude) | A graph of the facts read by rules, plus Phase 1's links |
 | Haiku against Opus on 50 records (decision D1) | About $1 | The comparison endpoint is built and tested |
 
@@ -63,7 +63,7 @@ Details: [chunking.md](chunking.md).
 |---|---|---|---|
 | Extraction | Claude Haiku 5.5 | Claude Opus 5.5 (the 50-record test decides, D1); a local model | Narrow, schema-checked work on 7,883 records: the cheap model |
 | Answers, judge | Claude Opus 5.5 | Haiku | Answers need the stronger model; refusal fallback on Opus |
-| Chat, free option | Qwen3.5 4B on llama.cpp (CPU), off by default | Ollama | No key and no cost; weaker, and 3 to 4 minutes per answer ([local-model.md](local-model.md)) |
+| Chat, free option | Qwen3.5 4B on llama.cpp (CPU), off by default | Ollama | No key and no cost; weaker, and about 2 minutes per answer ([local-model.md](local-model.md)) |
 | Embeddings | nomic-embed-text v1.5 on TEI (CPU) | Ollama; a hosted embedding API | Free and local; 228 MB image against 3.3 GB |
 | Vector store | pgvector in the same PostgreSQL | Qdrant | One database: chunks, keywords, vectors and graph join in SQL |
 | Re-ranker (bonus) | bge-reranker-base on TEI, off by default | None (fused order) | Local and free per call |
@@ -74,7 +74,7 @@ chosen by configuration. Tests use fake models only. Every call is logged with i
 
 **Total cost: $0.**
 - About 1,900 embedding calls (2.4 M tokens) and 62 re-ranking calls ran locally.
-- Extraction ran on the free fake model, and the trial answers on the free local one.
+- Extraction ran on the free fake model, and the 60 evaluation answers on the free local one.
 
 Running everything with Claude would cost about $11 (an estimate). Details: [models.md](models.md),
 [extraction.md](extraction.md#cost).
@@ -134,8 +134,7 @@ There are 30 questions with expected answers and URLs ([evaluation.md](evaluatio
 Metrics:
 - **Recall@5:** one expected page is in the top 5 chunks.
 - **Complete@5:** every expected page is.
-- **Answer correctness** and **refusal rate:** the runner and judge are built and tested, but were
-  not run on the 30 questions (see the status above).
+- **Answer correctness** and **refusal rate:** measured with the free local model, not with Claude.
 
 Retrieval only:
 
@@ -161,19 +160,29 @@ Retrieval only:
 **Caution:** that ranking was tuned while looking at these failures. Six new questions, run once,
 give a smaller gain: 6 of 7 crawled pages found, against 5 for RAG.
 
-**Real answers: a trial of four questions** with the free local model (Qwen3.5 4B), compared by
-hand with the expected answers:
+**Graded answers.** The free local model (Qwen3.5 4B) answered all 30 questions in both modes.
+Share of correct answers:
 
-| Question | Mode | Result |
-|---|---|---|
-| sf01, single fact | RAG | Correct, cited |
-| ms01, multi-source | RAG | Correct, both sites cited |
-| ls01, listing | GraphRAG | Partly correct: 4 of 5 items |
-| mh01, multi-hop | GraphRAG | Wrong: refused, although the first source had the answer |
+| Category | Questions | RAG | GraphRAG |
+|---|---:|---:|---:|
+| single fact | 10 | 100% | 100% |
+| multi-source | 6 | 50% (+33% partly) | **83%** (+17% partly) |
+| multi-hop | 8 | **38%** | 12% |
+| listing | 2 | **100%** | 0% (+50% partly) |
+| unanswerable (refused, as it should be) | 4 | 100% | 100% |
+| **overall** | 30 | **73%** (+7% partly) | 67% (+7% partly) |
 
-This shows the path from question to cited answer working with a real model. It is far too small to
-compare the two modes. In both weak cases retrieval had found the right page, so the small model
-was the limit. Details: [local-model.md](local-model.md#trial-four-questions).
+Claude Code graded them with the judge's rubric, with the mode names hidden. It is not the paid
+judge, and the author's hand check of 10 answers is still open.
+
+**GraphRAG wins multi-source questions and does not win multi-hop.** Overall the modes differ by two
+questions, too few to call a winner.
+- **RAG's failures come from search:** for 7 of its 8, a needed passage was not found.
+- **GraphRAG's come mostly from the small model:** for 6 of its 10, every needed passage was there.
+- **Complete@5 counts pages, not passages.** In the other 4, GraphRAG had the right page but not the
+  passage. By passage, GraphRAG found everything for 22 of 26 questions and RAG for 19.
+- Those 4 need the `REQUIRES` relations of the model extraction (three CSU questions), or every
+  chunk of a course's page (one).
 
 Details: [rag-vs-graphrag.md](rag-vs-graphrag.md), [link-edges.md](link-edges.md).
 
@@ -221,7 +230,8 @@ Details: [index-jobs.md](index-jobs.md), [extraction.md](extraction.md).
 - **Coverage.** Toronto pages name 708 courses; 443 were crawled (decision D5). A
   question about an uncrawled course has no page to cite.
 - **No paid model runs.** The graph has no `REQUIRES` / `EXCLUDES` edges, and topics only for MIT.
-  Answers were not graded, so the comparison of RAG and GraphRAG is about retrieval, not answers.
+- **A small answer model, and no paid judge.** The answers come from a free 4B model and Claude Code
+  graded them. Claude would probably answer more multi-hop questions, but that was not measured.
 - **Small samples.** Eight multi-hop questions, and the six new ones. The percentages move 12
   points per question.
 

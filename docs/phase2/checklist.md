@@ -1,12 +1,11 @@
 # Phase 2 plan and checklist
 
 Source: *Distributed Web Scraper — Phase 2: RAG and GraphRAG* (the spec).
-Status legend: **Done** · **Not measured** (built and tested, but the run needs paid or very slow
-model calls, and by decision none was made).
+Status legend: **Done** · **Open** (waits for the author).
 
-**Final status (2026-12-22):** every feature is done. Not measured: answer correctness (B5), the
-refusal rate (B6) and the parts of C13 and R5 that depend on them. The video (R8) is recorded by
-the author.
+**Final status (2026-12-22):** every feature is done. Answers were measured with a free local model
+and graded by Claude Code, not by the paid judge: by decision, no paid call was made. Open: the
+author's hand check of 10 answers (B5) and the video (R8).
 
 ## 1. Track: GraphRAG (Track 1)
 
@@ -109,12 +108,12 @@ string" gap does not apply.
 |---|---|---|
 | A1 | Structure-aware chunking (headings, blocks; one CSU course per chunk); never split a table row | Done (M3, [chunking.md](chunking.md)) |
 | A2 | Each chunk stores document ID, version, source URL, site, heading path, order, content hash | Done (M3, M4) |
-| A3 | Two chunking settings compared on the Part B questions | Done for retrieval (M16: `small` 100% / 69% Complete@5, `large` 92% / 62%; [chunking.md](chunking.md#result-on-the-30-questions-a3-small-is-the-default)); graded answers not measured |
+| A3 | Two chunking settings compared on the Part B questions | Done for retrieval (M16: `small` 100% / 69% Complete@5, `large` 92% / 62%; [chunking.md](chunking.md#result-on-the-30-questions-a3-small-is-the-default)); graded answers measured on `small` only |
 | A4 | Embeddings stored in pgvector; choice justified against one alternative | Done (M4, [indexing.md](indexing.md)) |
 | A5 | New page version: only that page is re-chunked and re-embedded; old chunks stop being retrieved | Done (M4) |
 | A6 | A failed re-index does not leave the page half indexed | Done (M4) |
 | A7 | Hybrid retrieval: Phase 1 full-text search + vector search, reciprocal rank fusion, site filter | Done (M5, [hybrid-search.md](hybrid-search.md)) |
-| A8 | Cited answers: the LLM answers only from retrieved chunks; each claim cites a URL and snippet | Done (M6, [answers.md](answers.md)); checked with a real local model ([local-model.md](local-model.md#trial-four-questions)), not with Claude |
+| A8 | Cited answers: the LLM answers only from retrieved chunks; each claim cites a URL and snippet | Done (M6, [answers.md](answers.md)); checked with a real local model ([local-model.md](local-model.md#results-on-the-30-questions)), not with Claude |
 | A9 | Citations to chunks that were not retrieved are removed | Done (M6) |
 | A10 | "The sources do not say" when the answer is not there (refusal) | Done (M6) |
 | A11 | Multi-source answers cite both sites | Done (M6, tested with a scripted model) |
@@ -128,8 +127,8 @@ string" gap does not apply.
 | B2 | Categories: 10 single fact, 6 multi-source, 8 multi-hop, 2 listing, 4 unanswerable | Done (M7) |
 | B3 | Runner script calls the API for every question | Done (M7, `eval/run_eval.py`) |
 | B4 | Recall@5 per category | Done: `small` 100%, `large` 92% ([small](../../eval/results/comparison.md), [large](../../eval/results/comparison-large.md), [report.md](report.md#5-evaluation-r5)) |
-| B5 | Answer correctness per category (LLM judge; 10 answers hand-checked, agreement reported) | **Not measured.** The judge, the hand-check file and the agreement report are built and tested; the run costs about $4–5. Trial of four answers: 2 correct, 1 partly, 1 wrong ([local-model.md](local-model.md#trial-four-questions)) |
-| B6 | Refusal rate on unanswerable questions | **Not measured** over the four questions (runs with B5). The refusal path is tested, and the local model refused un02 as it should |
+| B5 | Answer correctness per category (LLM judge; 10 answers hand-checked, agreement reported) | Done with the free local model: RAG 73% correct, GraphRAG 67%, per category in [local-model.md](local-model.md#results-on-the-30-questions). Graded by Claude Code; the paid judge is built and tested, not run. **Open:** the hand check of 10 answers |
+| B6 | Refusal rate on unanswerable questions | Done with the free local model: 4 of 4 refused, in both modes |
 | B7 | Raw results saved so the numbers can be reproduced | Done: `raw.jsonl` for every run in `eval/results/` |
 
 ### Part C — Track 1: GraphRAG (30)
@@ -148,7 +147,7 @@ string" gap does not apply.
 | C10 | Updates: new version removes old evidence, re-extracts, deletes edges no page supports | Done (M11: the graph is rebuilt from current facts; tested) |
 | C11 | Graph retrieval: find the question's entities, traverse at least 2 hops, give the LLM facts + their chunks | Done (M12: [graph-retrieval.md](graph-retrieval.md)) |
 | C12 | Answers cite source URLs; the API returns the subgraph it used | Done (M12: `graph` in the answer) |
-| C13 | Part B run in both modes (hybrid RAG, GraphRAG), compared per category; explain if GraphRAG does not win multi-hop | Done for retrieval, in both modes, explained ([rag-vs-graphrag.md](rag-vs-graphrag.md)); answer correctness **not measured** |
+| C13 | Part B run in both modes (hybrid RAG, GraphRAG), compared per category; explain if GraphRAG does not win multi-hop | Done, for retrieval and answers. GraphRAG does not win multi-hop answers (12% against 38%); explained in [rag-vs-graphrag.md](rag-vs-graphrag.md#graded-answers) |
 | C+ | Bonus: Phase 1 link table as extra edges, effect on retrieval (4) | Done (M15): 1,780 `LINKS_TO` edges; graph Complete@5 multi-hop 75% → 100%; six new questions checked ([link-edges.md](link-edges.md)) |
 
 ### API and UI (10)
@@ -170,7 +169,7 @@ string" gap does not apply.
 | R2 | Chunking choice and the comparison of two settings | Done for retrieval (M16: `small` chosen, [chunking.md](chunking.md), [report.md](report.md#2-chunking-r2)) |
 | R3 | Models, one alternative each, total cost | Done (M16: [report.md](report.md#3-models-alternatives-cost-r3); total cost $0; about $11 estimated with Claude) |
 | R4 | Ontology and merge-check results | Done (M16: [report.md](report.md#4-ontology-and-the-merge-check-r4); merge check on the facts read by rules) |
-| R5 | Evaluation results per category; RAG vs GraphRAG; three failures examined | Done for retrieval, with three failures examined ([report.md](report.md#5-evaluation-r5)); answer results **not measured** |
+| R5 | Evaluation results per category; RAG vs GraphRAG; three failures examined | Done, with three retrieval failures examined and every wrong answer explained ([report.md](report.md#5-evaluation-r5)) |
 | R6 | Prompt templates in the repository | Done (`src/Scraper.Infrastructure/Prompts/`, the judge in `eval/run_eval.py`; listed in [report.md](report.md#6-prompts-r6)) |
 | R7 | Database dump | Done (M16: `scripts/dump-db.sh`, restore tested, [database-dump.md](database-dump.md)) |
 | R8 | Video (≤ 10 min): single-fact, multi-source and multi-hop questions with citations, a refusal, a changed page updating the answer, the graph view, the evaluation results | Script ready ([demo.md](demo.md)); recorded by the author |

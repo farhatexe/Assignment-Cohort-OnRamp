@@ -55,6 +55,8 @@ Phase 1's links ([link-edges.md](link-edges.md)).
 
 - **Codes:** a question must name a course in one of its written forms. Misspelled codes are not
   guessed.
+- **Long course pages:** only the chunk with the course's record is shown, so a fact in the page's
+  second chunk can be missed (ls02 in [rag-vs-graphrag.md](rag-vs-graphrag.md#graded-answers)).
 - **Topics:** only names of the closed topic list match. Other subjects use the search fallback.
 - **Settings:** graph mode always uses the `small` chunks, because the graph's evidence points
   at them.

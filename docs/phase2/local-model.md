@@ -29,29 +29,41 @@ the usual 10 seconds, and the search would then use keywords only and miss pages
 powershell -ExecutionPolicy Bypass -File scripts\run-local-eval.ps1
 ```
 
-It asks the 30 questions in both modes (about 3.5 hours on a laptop CPU), free of charge. It
+It asks the 30 questions in both modes (about 2 hours on a laptop CPU, longer if it is busy), free of charge. It
 starts Docker if needed, pauses the workers to free memory, saves every answer, and puts the
 normal stack back at the end. If it is interrupted, run it again and it continues. The results
 go to `eval/results/small-local/` and `eval/results/graph-local/`.
 
-## Trial: four questions
+## Results on the 30 questions
 
-Run on 2026-12-22, one question of each kind, compared by hand with the expected answers:
+Run on 2026-12-22: 60 answers, no errors, about 2 minutes each (16 to 404 seconds), $0.
+Share of **correct** answers:
 
-| Question | Mode | Time | Result |
-|---|---|---:|---|
-| sf01, single fact: previous number of CSC311H1 | RAG | 229 s | **Correct**: CSC411H1, cited |
-| ms01, multi-source: eigenvalues at MIT and Toronto | RAG | 154 s | **Correct**: both sites cited |
-| ls01, listing: resource types of MIT 8.03SC | GraphRAG | 195 s | **Partly correct**: 4 of 5, without "Instructor Insights" |
-| mh01, multi-hop: minimum grade in CSC148H1 | GraphRAG | 254 s | **Wrong**: "The sources do not say" |
+| Category | Questions | RAG | GraphRAG |
+|---|---:|---:|---:|
+| single fact | 10 | 100% | 100% |
+| multi-source | 6 | 50% (+33% partly) | **83%** (+17% partly) |
+| multi-hop | 8 | **38%** | 12% |
+| listing | 2 | **100%** | 0% (+50% partly) |
+| unanswerable (refused, as it should be) | 4 | 100% | 100% |
+| **overall** | 30 | **73%** (+7% partly) | 67% (+7% partly) |
 
-An unanswerable question (un02, the tuition fee of CSC311H1) was refused, as it should be.
+**Who graded:** Claude Code read each answer with the rubric of the paid judge, with the mode names
+hidden (not fully blind: the run's log had already shown which mode refused which question). It is not
+the paid judge. The author's hand check of 10 answers is still open. Refusals and
+the unanswerable questions are graded by a fixed rule. The verdicts and reasons are in `grades.csv`
+in each results folder.
 
-- For ls01 and mh01, the first source held the full answer: retrieval worked and the small model
-  missed it. A stronger model should do better.
-- In a first try, sf01 was refused. The PC was overloaded, the embedding server missed the 10-second
-  limit, and keyword search alone did not find the page. That is why the limit is now a setting.
-- Four questions cannot compare the two modes, or give a correctness score.
+- **Good at one page:** every single-fact answer is right, and nothing was invented for the four
+  questions without an answer.
+- **Weak at two steps:** multi-hop questions fail in both modes, mostly with "The sources do not
+  say", even when the needed passages are in front of the model.
+- The two modes differ by two questions out of 30, and that is too few to call a winner.
+
+Why GraphRAG does not win here: [rag-vs-graphrag.md](rag-vs-graphrag.md#graded-answers).
+
+An earlier trial taught one thing: on an overloaded PC the embedding server missed its 10-second
+limit, search used keywords only, and sf01 was refused. That is why the limit is now a setting.
 
 ## How it fits in
 
