@@ -12,6 +12,10 @@
 
     const text = s => { const span = document.createElement('span'); span.textContent = s; return span; };
 
+    const short = (s, max) => s.length > max ? s.slice(0, max - 2) + '…' : s;
+    // A course is labelled by its code (its key is "site:code"); the full name shows on hover.
+    const labelOf = n => n.type === 'Course' ? n.key.slice(n.key.indexOf(':') + 1) : short(n.name, 28);
+
     function showEvidence(panel, edge, names) {
         panel.replaceChildren();
         const title = document.createElement('p');
@@ -33,7 +37,7 @@
         const canvas = block.querySelector('.canvas');
         const panel = block.querySelector('.evidence');
         if (typeof cytoscape === 'undefined') {
-            canvas.replaceChildren(text('The drawing needs Cytoscape.js, which did not load; the edges are listed in the table below.'));
+            canvas.replaceChildren(text('The drawing needs Cytoscape.js, which did not run; the edges are listed in the table below.'));
             continue;
         }
 
@@ -43,7 +47,7 @@
             container: canvas,
             elements: [
                 ...data.nodes.map(n => ({
-                    data: { id: n.key, label: n.name.length > 40 ? n.name.slice(0, 38) + '…' : n.name, type: n.type, start: data.start.includes(n.key), stub: !n.crawled },
+                    data: { id: n.key, label: labelOf(n), name: short(n.name, 60), type: n.type, start: data.start.includes(n.key), stub: !n.crawled },
                 })),
                 ...data.edges.map(e => ({ data: { id: String(e.id), source: e.from, target: e.to, label: e.type } })),
             ],
@@ -53,26 +57,43 @@
                     style: {
                         'background-color': n => (types[n.data('type')] ?? types.Course).color,
                         shape: n => (types[n.data('type')] ?? types.Course).shape,
-                        width: 18, height: 18, label: 'data(label)', color: '#1f2633', 'font-size': 10,
+                        width: 24, height: 24, label: 'data(label)', color: '#1f2633', 'font-size': 15,
                         'text-valign': 'bottom', 'text-margin-y': 4, 'border-width': 2, 'border-color': '#ffffff',
                     },
                 },
-                { selector: 'node[?start]', style: { width: 28, height: 28, 'border-color': '#1f2633', 'font-weight': 'bold' } },
+                { selector: 'node[?start]', style: { width: 36, height: 36, 'border-color': '#1f2633', 'font-weight': 'bold' } },
                 { selector: 'node[?stub]', style: { 'border-style': 'dashed', 'border-color': '#5b6473' } },
                 {
                     selector: 'edge',
                     style: {
                         width: 2, 'line-color': '#b8bec9', 'target-arrow-color': '#b8bec9', 'target-arrow-shape': 'triangle',
-                        'curve-style': 'bezier', label: 'data(label)', 'font-size': 8, color: '#5b6473', 'text-rotation': 'autorotate',
+                        'curve-style': 'bezier', label: data.edges.length <= 12 ? 'data(label)' : '', 'font-size': 12, color: '#5b6473', 'text-rotation': 'autorotate',
                         'text-background-color': '#ffffff', 'text-background-opacity': 1, 'text-background-padding': 1,
                     },
                 },
-                { selector: 'edge:selected', style: { 'line-color': '#1f2633', 'target-arrow-color': '#1f2633', width: 3 } },
+                { selector: 'edge:selected, edge.hover', style: { label: 'data(label)', 'line-color': '#1f2633', 'target-arrow-color': '#1f2633', width: 3, 'z-index': 10 } },
+                {
+                    selector: 'node.hover',
+                    style: { label: 'data(name)', 'text-background-color': '#ffffff', 'text-background-opacity': 1, 'text-background-padding': 2, 'z-index': 20 },
+                },
             ],
-            layout: { name: data.nodes.length > 60 ? 'concentric' : 'cose', animate: false, padding: 20, concentric: n => (n.data('start') ? 10 : 1) },
+            layout: { name: 'preset' }, // replaced below, once the distances are known
             wheelSensitivity: 0.3,
         });
 
+        // A small neighborhood is spread by force. A large one goes on rings: the start in the middle,
+        // its direct neighbors around it, then the next step out.
+        if (data.nodes.length <= 60) {
+            cy.layout({ name: 'cose', animate: false, padding: 30, nodeDimensionsIncludeLabels: true, nodeRepulsion: () => 20000, idealEdgeLength: () => 90 }).run();
+        } else {
+            const steps = {};
+            cy.elements().bfs({ roots: cy.nodes('[?start]'), visit: (node, edge, from, order, depth) => { steps[node.id()] = depth; } });
+            cy.edges().style('opacity', 0.45);
+            cy.layout({ name: 'concentric', animate: false, padding: 20, minNodeSpacing: 6, concentric: n => -(steps[n.id()] ?? 9), levelWidth: () => 1 }).run();
+        }
+
+        cy.on('mouseover', 'node, edge', evt => evt.target.addClass('hover'));
+        cy.on('mouseout', 'node, edge', evt => evt.target.removeClass('hover'));
         cy.on('tap', 'edge', evt => showEvidence(panel, edges[evt.target.id()], names));
         cy.on('tap', 'node', evt => {
             const key = evt.target.id();

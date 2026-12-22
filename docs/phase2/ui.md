@@ -23,6 +23,10 @@ Phase 1 pages: the user's API token stays in their encrypted cookie and never re
   opens directly; several are listed.
 - **Neighborhood:** drawn with Cytoscape.js. Depth goes from 1 to 3, and the walk can be
   limited to one relation (for example only `REQUIRES`).
+- **Labels:** a course shows its code; pointing at a node shows its full name. Relation names are
+  drawn when there are 12 edges or fewer, and otherwise when you point at an edge.
+- **Layout:** up to 60 nodes are spread out. More are drawn on rings: the start in the middle, its
+  direct neighbors around it, then the next step out. The mouse wheel zooms.
 - **Clicks:** clicking an **edge** shows the pages that state it, with the supporting text.
   Clicking a **node** moves the view to that node.
 - **Nodes:** color and shape both show the type (course ●, department ■, institution ⬢,
@@ -30,8 +34,8 @@ Phase 1 pages: the user's API token stays in their encrypted cookie and never re
   course that was named but not crawled has a dashed border.
 - **Table:** the same edges are listed in a table under the drawing, with their source pages.
 
-The drawing loads Cytoscape.js 3.30.2 from the jsDelivr CDN. If that fails (offline, or a proxy
-the browser does not trust), the page says so and the edge table still shows everything.
+Cytoscape.js 3.35.0 (MIT) ships with the app, in `src/Scraper.Web/wwwroot/lib/cytoscape/`, so the
+drawing needs no internet. If the script does not run, the edge table still shows everything.
 
 ## Tests
 

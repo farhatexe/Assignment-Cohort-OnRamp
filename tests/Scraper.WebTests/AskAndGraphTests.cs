@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Net;
 using Scraper.Web.Api;
 
@@ -72,7 +73,11 @@ public sealed class AskAndGraphTests : IDisposable
         Assert.Contains("CS 445 Introduction to Machine Learning", html);
         Assert.Contains("\"evidence\":[{\"url\":\"https://catalog.colostate.edu/cs\"", html); // for edge clicks
         Assert.Contains("<td>REQUIRES</td>", html);
-        Assert.Contains("cytoscape", html);
+
+        // The drawing library comes from the app itself, so the view works offline.
+        Assert.DoesNotContain("<script src=\"http", html);
+        var library = Regex.Match(html, "src=\"(/lib/cytoscape/[^\"]+)\"").Groups[1].Value;
+        Assert.Contains("cytoscape", await client.GetStringAsync(library));
     }
 
     [Fact]
