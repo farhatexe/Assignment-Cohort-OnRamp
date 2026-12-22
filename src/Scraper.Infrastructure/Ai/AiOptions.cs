@@ -88,6 +88,9 @@ public sealed class EmbeddingOptions
 
     public string QueryPrefix { get; set; } = "search_query: ";
 
+    /// <summary>A question must be embedded within this time, or the search uses keywords only. Raise it when the machine is busy (a local chat model).</summary>
+    public int QueryTimeoutSeconds { get; set; } = 10;
+
     /// <summary>Texts per request to the embedding server.</summary>
     public int BatchSize { get; set; } = 32;
 }

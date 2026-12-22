@@ -146,6 +146,12 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("| single_fact | 3 | 67% | - | 33% | 33% | - | 0 | 1 |",
                       run_eval.markdown(s, {"setting": "small", "retrievalOnly": False, "finishedAt": "t", "commit": "c", "judgeModel": "m", "judgeCostUsd": 0.1}))
 
+    def test_an_answer_built_from_keyword_only_search_counts_as_degraded(self):
+        row = {"hybridWarnings": [], "answer": {"warnings": ["Vector search is unavailable (slow); these are keyword results only."]}}
+        self.assertTrue(run_eval.degraded(row))
+        self.assertFalse(run_eval.degraded({"hybridWarnings": [], "answer": {"warnings": ["No claim had a valid citation, so the answer was withheld."]}}))
+        self.assertFalse(run_eval.degraded({"hybridWarnings": [], "answer": None}))
+
     def test_agreement_on_the_hand_checked_answers(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "hand_check.csv"

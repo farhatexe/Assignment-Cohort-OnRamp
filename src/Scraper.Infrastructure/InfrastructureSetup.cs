@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Scraper.Core.Ai;
 using Scraper.Data;
@@ -62,7 +63,11 @@ public static class InfrastructureSetup
         services.AddSingleton(sp => new SiteCatalog(SiteCatalog.Load(sp.GetRequiredService<IOptions<CrawlerOptions>>().Value.SitesPath)));
         services.AddScoped<CrawlCoordinator>();
         services.AddScoped<DocumentIndexer>();
-        services.AddScoped<Retrieval.HybridSearch>();
+        services.AddScoped(sp => new Retrieval.HybridSearch(
+            sp.GetRequiredService<ScraperDbContext>(), sp.GetRequiredService<IModels>(), sp.GetRequiredService<ILogger<Retrieval.HybridSearch>>())
+        {
+            QueryEmbeddingTimeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<AiOptions>>().Value.Embedding.QueryTimeoutSeconds),
+        });
         services.AddScoped<Retrieval.GraphRetriever>();
         services.AddScoped<Answering.AnswerService>();
         services.AddScoped<Graph.GraphExtractor>();

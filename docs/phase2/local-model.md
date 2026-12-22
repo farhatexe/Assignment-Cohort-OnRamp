@@ -14,8 +14,11 @@ small open model on the same machine instead: no API key, no cost, no text leave
 
 ```bash
 docker compose --profile local-chat up -d chat      # the first start downloads the model
-AI_CHAT_PROVIDER=Local docker compose up -d api     # only the API: the workers keep their setting
+AI_CHAT_PROVIDER=Local AI_QUERY_TIMEOUT_SECONDS=120 docker compose up -d api   # only the API: the workers keep their setting
 ```
+
+The longer timeout matters. With the model using the CPU, the embedding server can need more than
+the usual 10 seconds, and the search would then use keywords only and miss pages.
 
 `/ask` and the Ask page work as before. To go back, start the API again without
 `AI_CHAT_PROVIDER=Local`, and stop the server with `docker compose stop chat`.

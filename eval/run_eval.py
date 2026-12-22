@@ -164,6 +164,11 @@ def complete_at_5(question, hybrid_items):
     return int(all(url in top for url in question["expectedUrls"]))
 
 
+def degraded(row):
+    """True when the search behind this row, or behind its answer, fell back to keywords only."""
+    return bool(row["hybridWarnings"]) or any(w.startswith("Vector search is unavailable") for w in (row.get("answer") or {}).get("warnings") or [])
+
+
 def grade(question, ask_status, answer, judge):
     """The verdict for one answer: refusals and errors are decided here, the rest by the judge."""
     if ask_status != 200:
@@ -197,7 +202,7 @@ def summarize(rows):
             "refusalRate": round(sum(1 for r in unanswerable if r["refused"]) / len(unanswerable), 3) if unanswerable else None,
             "falseRefusals": sum(1 for r in answerable if r["refused"]) if answerable else None,
             "errors": verdicts.count("error"),
-            "vectorDegraded": sum(1 for r in subset if r["hybridWarnings"]),
+            "vectorDegraded": sum(1 for r in subset if degraded(r)),
         }
 
     by_category = {c: metrics([r for r in rows if r["category"] == c]) for c in CATEGORIES}
@@ -346,7 +351,7 @@ def run(args):
     # Written after every question, so an interrupted run loses nothing (--resume).
     progress = out / "progress.jsonl"
     rows = [json.loads(line) for line in progress.read_text(encoding="utf-8").splitlines()] if args.resume and progress.exists() else []
-    rows = [r for r in rows if r.get("askStatus", 200) == 200]  # failed answers are asked again
+    rows = [r for r in rows if r.get("askStatus", 200) == 200 and not degraded(r)]  # failed and keyword-only answers are asked again
     progress.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     done = {r["id"] for r in rows}
     for q in questions:
@@ -385,6 +390,9 @@ def run(args):
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
         verdict = (row.get("judgement") or {}).get("verdict", "")
         print(f"{q['id']}: recall@5={row['recallAt5']} {verdict} {row.get('askSeconds', '')}", flush=True)
+
+    if args.resume and any(degraded(r) or r.get("askStatus", 200) != 200 for r in rows):
+        sys.exit("Some answers failed or used keyword-only search: run the same command again to repeat only those.")
 
     order = {q["id"]: i for i, q in enumerate(questions)}
     rows.sort(key=lambda r: order[r["id"]])

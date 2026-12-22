@@ -172,6 +172,7 @@ services:
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # Phase 2 answers; set it in .env, never in a committed file
       Ai__Chat__Provider: ${AI_CHAT_PROVIDER:-Claude}
+      Ai__Embedding__QueryTimeoutSeconds: ${AI_QUERY_TIMEOUT_SECONDS:-10} # raise it with AI_CHAT_PROVIDER=Local
       Ai__Rerank__Provider: ${AI_RERANK_PROVIDER:-None} # Tei with the "rerank" profile (bonus A+)
       Indexing__Enabled: ${INDEXING_ENABLED:-true} # POST /index/rebuild
       Extraction__Enabled: ${EXTRACTION_ENABLED:-false} # POST /graph/extract (paid model calls: off unless approved)
