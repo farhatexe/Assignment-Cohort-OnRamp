@@ -48,8 +48,8 @@ shown. Code: `GraphRetriever` (`src/Scraper.Infrastructure/Retrieval`), `AnswerS
 | What courses deal with protein folding? | none named: BCH340H1, BC 512, BCH210H1 from search | their departments and breadth categories |
 
 The prerequisite, exclusion and topic edges of CSU and Toronto come from the model's extraction
-(M9), which waits for approval of the paid run. Until then the walk finds only structural facts
-for those courses.
+(M9), which was not run because it is paid. For those courses the walk finds structural facts and
+Phase 1's links ([link-edges.md](link-edges.md)).
 
 ## Limits
 

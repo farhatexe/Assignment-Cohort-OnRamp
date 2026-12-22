@@ -39,8 +39,8 @@ similar names**.
 
 ## Size (structural facts of the crawled pages)
 
-8,379 nodes and 9,322 edges, 77 merges, no problems. The model's facts (M9's paid run) add the
-requirement, exclusion and topic edges, and with them most course merges (written forms and
+8,379 nodes and 9,322 edges, 77 merges, no problems. The model's facts (M9's paid run, not made) would
+add the requirement, exclusion and topic edges, and with them most course merges (written forms and
 stubs named by prerequisites).
 
 ## Merge check (20 merges)
@@ -77,6 +77,6 @@ unrelated pages. Fixed: a page that names no department gets no department edge.
 | 19 | `uoft:MAT235Y1` | course: not crawled, named by several pages | MAT235H1 and MAT236H1: "Previous Course Number MAT235Y1" | Yes |
 | 20 | `mit:electrical-engineering-and-computer-science` | department: same name (MIT) | 15 pages, numbers 6.033 … 6.977, RES.6-006 | Yes |
 
-The check was done by reading the stored page text for each merge. It is re-run on the full
-graph once the model's facts are in (the paid extraction run): those add the `course: other
-written form` merges, which this sample cannot contain yet.
+The check was done by reading the stored page text for each merge. The model's
+facts would add `course: other written form` merges. This sample cannot contain them, because the
+paid extraction was not run.

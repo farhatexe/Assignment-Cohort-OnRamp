@@ -1,7 +1,7 @@
 # Evaluation (Phase 2, Part B)
 
 Thirty questions measure how well the system retrieves and answers. The same questions measure
-the RAG baseline now and GraphRAG later (M14).
+the RAG baseline and GraphRAG.
 
 | File | What it is |
 |---|---|
@@ -80,9 +80,13 @@ real cost is logged: answers in `ModelCalls` (`GET /ai/usage`), and the judge in
 
 ## Results
 
+Retrieval was measured on all 30 questions, in both modes:
+[rag-vs-graphrag.md](rag-vs-graphrag.md). Answer correctness and the refusal rate were **not
+measured**: the paid run was not made. Without a paid judge, `--no-judge` saves the answers of the
+free local model for a person to grade ([local-model.md](local-model.md#the-evaluation-with-this-model)).
+
 `raw.jsonl` keeps every request and response: the top 5 chunks with their scores, the full
-answer, and the verdict with its reason. The summary can be recomputed from it. The summaries
-are filled in once the index is complete and the paid run is approved.
+answer, and the verdict with its reason. The summary can be recomputed from it.
 
 A free smoke run on 2026-12-21 confirmed that the runner works end to end against the live API. At
 that time only part of the pages were indexed and the embedding server was busy, so every question

@@ -1,7 +1,12 @@
 # Phase 2 plan and checklist
 
 Source: *Distributed Web Scraper — Phase 2: RAG and GraphRAG* (the spec).
-Status legend: **To do** · **Doing** · **Done** · **Blocked** (waits on a decision).
+Status legend: **Done** · **Not measured** (built and tested, but the run needs paid or very slow
+model calls, and by decision none was made).
+
+**Final status (2026-12-22):** every feature is done. Not measured: answer correctness (B5), the
+refusal rate (B6) and the parts of C13 and R5 that depend on them. The video (R8) is recorded by
+the author.
 
 ## 1. Track: GraphRAG (Track 1)
 
@@ -49,13 +54,13 @@ Consequences:
 
 | # | Decision | Choice | Why | Status |
 |---|---|---|---|---|
-| D1 | LLM for extraction and answers | **Claude Haiku 5.5** for the bulk extraction, **Claude Opus 5.5** for answers and the judge. Before the full run, both extract the same 50 chunks (mostly CSU prerequisite logic); if Haiku is clearly worse, extraction switches to Opus (one setting) | Extraction is narrow, schema-checked work and runs on every chunk; answers need the stronger model. Alternative: a local model (Ollama), free but slow on a laptop CPU | Decided |
+| D1 | LLM for extraction and answers | **Claude Haiku 5.5** for the bulk extraction, **Claude Opus 5.5** for answers and the judge. Before the full run, both extract the same 50 chunks (mostly CSU prerequisite logic); if Haiku is clearly worse, extraction switches to Opus (one setting) | Extraction is narrow, schema-checked work and runs on every chunk; answers need the stronger model. Alternative: a local model, free but slow on a laptop CPU; added later as an option ([local-model.md](local-model.md)) | Decided |
 | D2 | Embedding model | **`nomic-embed-text` v1.5**, local, served by Hugging Face **Text Embeddings Inference** (CPU) | Free and local, each text embedded once (content-hash cache). TEI's image is 228 MB against Ollama's 3.3 GB. Alternative: a hosted embedding API ([models.md](models.md)) | Decided (M4) |
 | D3 | Vector store | **pgvector** in the existing PostgreSQL | Chunks, keyword index, graph and vectors in one database: one transaction, SQL joins. Alternative: Qdrant (one more service to keep in sync) ([indexing.md](indexing.md)) | Decided (M4) |
 | D4 | SQL Server | Phase 2 features **PostgreSQL only**; Phase 1 keeps running on both | The spec requires PostgreSQL, pgvector and `WITH RECURSIVE`. SQL Server 2022 has no vector type. On SQL Server the Phase 2 endpoints answer that the feature needs PostgreSQL | Decided |
-| D5 | Toronto coverage | Keep the 443 pages | 1,055 complete two-hop chains are enough. A bigger crawl costs time at 1 request/second | Proposed |
+| D5 | Toronto coverage | Keep the 443 pages | 1,055 complete two-hop chains are enough. A bigger crawl costs time at 1 request/second | In effect: every result uses these pages |
 
-**Estimated indexing cost** (to be measured and reported; these are estimates):
+**Estimated indexing cost**, made before the build. The actual cost is **$0**, because no paid run was made:
 
 | | Opus 5.5 everywhere | Haiku 5.5 for extraction, Opus 5.5 for answers |
 |---|---|---|
@@ -93,7 +98,7 @@ string" gap does not apply.
 | 2 | All embedding and LLM work runs as queued jobs on the workers, never inside an API request | Done (embeddings M4, extraction M9, both on the workers). A request makes only the question's embedding, the optional re-ranking and the one answer call |
 | 3 | Reuse Phase 1 retries, backoff and dead-letter queue for model jobs | Done (M1) |
 | 4 | Model calls behind one interface (embedding, LLM, re-ranker), model chosen by configuration | Done (M2 embedding and LLM, [models.md](models.md); M15 re-ranker, [reranking.md](reranking.md)) |
-| 5 | Model choice justified, one alternative each | Done ([report.md](report.md#3-models-alternatives-cost-r3)). The 50-record Haiku vs Opus test that would confirm D1 is built but not run: it is paid |
+| 5 | Model choice justified, one alternative each | Done ([report.md](report.md#3-models-alternatives-cost-r3)). The 50-record Haiku vs Opus test for D1 is built but was not run: it is paid |
 | 6 | Cache by content hash: unchanged content is never embedded or extracted twice | Done (embeddings M4, extraction M9; tests `Unchanged_text_is_never_embedded_twice…` and `The_same_input_is_never_sent_twice…`) |
 | 7 | Total indexing cost reported | Done (every call logged with its cost, `GET /ai/usage`, M2). Indexing cost **$0**: the embeddings run locally ([report.md](report.md#3-models-alternatives-cost-r3)) |
 | 8 | Phase 1 gaps fixed and noted in the report (section 4) | Done (G1–G3 in M1, G4–G5 in M9; section 4 above and [report.md](report.md#9-phase-1-gaps-fixed)) |
@@ -104,12 +109,12 @@ string" gap does not apply.
 |---|---|---|
 | A1 | Structure-aware chunking (headings, blocks; one CSU course per chunk); never split a table row | Done (M3, [chunking.md](chunking.md)) |
 | A2 | Each chunk stores document ID, version, source URL, site, heading path, order, content hash | Done (M3, M4) |
-| A3 | Two chunking settings compared on the Part B questions | Done for retrieval (M16: `small` 100% / 69% Complete@5, `large` 92% / 62%; [chunking.md](chunking.md#result-on-the-30-questions-a3-small-is-the-default)); graded answers after the paid run |
+| A3 | Two chunking settings compared on the Part B questions | Done for retrieval (M16: `small` 100% / 69% Complete@5, `large` 92% / 62%; [chunking.md](chunking.md#result-on-the-30-questions-a3-small-is-the-default)); graded answers not measured |
 | A4 | Embeddings stored in pgvector; choice justified against one alternative | Done (M4, [indexing.md](indexing.md)) |
 | A5 | New page version: only that page is re-chunked and re-embedded; old chunks stop being retrieved | Done (M4) |
 | A6 | A failed re-index does not leave the page half indexed | Done (M4) |
 | A7 | Hybrid retrieval: Phase 1 full-text search + vector search, reciprocal rank fusion, site filter | Done (M5, [hybrid-search.md](hybrid-search.md)) |
-| A8 | Cited answers: the LLM answers only from retrieved chunks; each claim cites a URL and snippet | Done (M6, [answers.md](answers.md)); real Claude check waits for the API key |
+| A8 | Cited answers: the LLM answers only from retrieved chunks; each claim cites a URL and snippet | Done (M6, [answers.md](answers.md)); checked with a real local model ([local-model.md](local-model.md#trial-four-questions)), not with Claude |
 | A9 | Citations to chunks that were not retrieved are removed | Done (M6) |
 | A10 | "The sources do not say" when the answer is not there (refusal) | Done (M6) |
 | A11 | Multi-source answers cite both sites | Done (M6, tested with a scripted model) |
@@ -123,9 +128,9 @@ string" gap does not apply.
 | B2 | Categories: 10 single fact, 6 multi-source, 8 multi-hop, 2 listing, 4 unanswerable | Done (M7) |
 | B3 | Runner script calls the API for every question | Done (M7, `eval/run_eval.py`) |
 | B4 | Recall@5 per category | Done: `small` 100%, `large` 92% ([small](../../eval/results/comparison.md), [large](../../eval/results/comparison-large.md), [report.md](report.md#5-evaluation-r5)) |
-| B5 | Answer correctness per category (LLM judge; 10 answers hand-checked, agreement reported) | Built, **not run**: it needs paid Claude calls (about $4–5) |
-| B6 | Refusal rate on unanswerable questions | Built, **not run**: paid, runs with B5 |
-| B7 | Raw results saved so the numbers can be reproduced | Done: `raw.jsonl` for every run in `eval/results/`; the judged runs will add theirs |
+| B5 | Answer correctness per category (LLM judge; 10 answers hand-checked, agreement reported) | **Not measured.** The judge, the hand-check file and the agreement report are built and tested; the run costs about $4–5. Trial of four answers: 2 correct, 1 partly, 1 wrong ([local-model.md](local-model.md#trial-four-questions)) |
+| B6 | Refusal rate on unanswerable questions | **Not measured** over the four questions (runs with B5). The refusal path is tested, and the local model refused un02 as it should |
+| B7 | Raw results saved so the numbers can be reproduced | Done: `raw.jsonl` for every run in `eval/results/` |
 
 ### Part C — Track 1: GraphRAG (30)
 
@@ -137,13 +142,13 @@ string" gap does not apply.
 | C4 | Selector fields reused instead of asking the LLM | Done (M9: codes, titles, credits, terms, departments, breadth, MIT topics come from the page) |
 | C5 | Provenance for every node and edge: chunk, document version, source URL, supporting text | Done (M9: `ExtractedFacts`) |
 | C6 | Entity resolution: normalized names, identity rules, aliases kept | Done (M10: `EntityResolver`, [entity-resolution.md](entity-resolution.md)) |
-| C7 | 20 merges hand-checked; number correct reported | Done on the structural facts (M10: 19/20, the wrong one fixed, then 20/20); re-run after the paid extraction |
+| C7 | 20 merges hand-checked; number correct reported | Done on the facts read by rules (M10: 19/20, the wrong one fixed, then 20/20) |
 | C8 | Plain PostgreSQL tables: nodes, edges, aliases, evidence | Done (M11: [graph.md](graph.md)) |
 | C9 | Traversal with `WITH RECURSIVE` | Done (M11: `GraphQueries`) |
 | C10 | Updates: new version removes old evidence, re-extracts, deletes edges no page supports | Done (M11: the graph is rebuilt from current facts; tested) |
 | C11 | Graph retrieval: find the question's entities, traverse at least 2 hops, give the LLM facts + their chunks | Done (M12: [graph-retrieval.md](graph-retrieval.md)) |
 | C12 | Answers cite source URLs; the API returns the subgraph it used | Done (M12: `graph` in the answer) |
-| C13 | Part B run in both modes (hybrid RAG, GraphRAG), compared per category; explain if GraphRAG does not win multi-hop | Doing (M14): retrieval in both modes done and explained ([rag-vs-graphrag.md](rag-vs-graphrag.md)); graded answers wait for the paid runs |
+| C13 | Part B run in both modes (hybrid RAG, GraphRAG), compared per category; explain if GraphRAG does not win multi-hop | Done for retrieval, in both modes, explained ([rag-vs-graphrag.md](rag-vs-graphrag.md)); answer correctness **not measured** |
 | C+ | Bonus: Phase 1 link table as extra edges, effect on retrieval (4) | Done (M15): 1,780 `LINKS_TO` edges; graph Complete@5 multi-hop 75% → 100%; six new questions checked ([link-edges.md](link-edges.md)) |
 
 ### API and UI (10)
@@ -162,13 +167,13 @@ string" gap does not apply.
 | # | Requirement | Status |
 |---|---|---|
 | R1 | Updated architecture diagram; one sequence diagram from URL to cited answer | Done (M16: [architecture.md](architecture.md)) |
-| R2 | Chunking choice and the comparison of two settings | Done for retrieval (M16: `small` chosen, [chunking.md](chunking.md), [report.md](report.md#2-chunking-r2)); answers after the paid run |
-| R3 | Models, one alternative each, total cost | Done (M16: [report.md](report.md#3-models-alternatives-cost-r3); $0 spent, about $11 estimated for the paid steps) |
-| R4 | Ontology and merge-check results | Done (M16: [report.md](report.md#4-ontology-and-the-merge-check-r4); merge check to repeat after the paid extraction) |
-| R5 | Evaluation results per category; RAG vs GraphRAG; three failures examined | Doing (M14): retrieval results and three failures examined; answer results after the paid runs |
+| R2 | Chunking choice and the comparison of two settings | Done for retrieval (M16: `small` chosen, [chunking.md](chunking.md), [report.md](report.md#2-chunking-r2)) |
+| R3 | Models, one alternative each, total cost | Done (M16: [report.md](report.md#3-models-alternatives-cost-r3); total cost $0; about $11 estimated with Claude) |
+| R4 | Ontology and merge-check results | Done (M16: [report.md](report.md#4-ontology-and-the-merge-check-r4); merge check on the facts read by rules) |
+| R5 | Evaluation results per category; RAG vs GraphRAG; three failures examined | Done for retrieval, with three failures examined ([report.md](report.md#5-evaluation-r5)); answer results **not measured** |
 | R6 | Prompt templates in the repository | Done (`src/Scraper.Infrastructure/Prompts/`, the judge in `eval/run_eval.py`; listed in [report.md](report.md#6-prompts-r6)) |
-| R7 | Database dump | Done (M16: `scripts/dump-db.sh`, restore tested, [database-dump.md](database-dump.md)); final dump after the paid runs |
-| R8 | Video (≤ 10 min): single-fact, multi-source and multi-hop questions with citations, a refusal, a changed page updating the answer, the graph view, the evaluation results | Script ready ([demo.md](demo.md)); you record it |
+| R7 | Database dump | Done (M16: `scripts/dump-db.sh`, restore tested, [database-dump.md](database-dump.md)) |
+| R8 | Video (≤ 10 min): single-fact, multi-source and multi-hop questions with citations, a refusal, a changed page updating the answer, the graph view, the evaluation results | Script ready ([demo.md](demo.md)); recorded by the author |
 
 ### Tests (from the agent prompt)
 

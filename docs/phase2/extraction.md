@@ -82,12 +82,12 @@ Rows are never updated. A new page version adds new rows and retires the old one
   the whole pipeline runs for free: rules facts are real, model answers are empty and stored
   as `fake:…`, so a real run never reuses them.
 
-Estimate for the full run with Claude Haiku 5.5 (about 1,150 input and up to 500 output tokens
+**The full run was not made** (no paid calls, by decision). Estimate for it with Claude Haiku 5.5 (about 1,150 input and up to 500 output tokens
 a record, thinking included): 7,883 records × ~0.04 cents ≈ **3 USD**.
 
 ## The 50-record test (decision D1)
 
-Before the full run, both models extract the same fixed sample: 40 CSU records with prerequisite
+Built and tested, **not run** (paid). Before a full run, both models extract the same fixed sample: 40 CSU records with prerequisite
 logic and 10 Toronto records with requirements (the same records every time).
 
 ```http

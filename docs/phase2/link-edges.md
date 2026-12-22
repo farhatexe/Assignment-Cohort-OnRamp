@@ -13,7 +13,7 @@ STA261H1 page:  ... Prerequisite: STA257H1 (link) / STAB52H3 (link) ...  Exclusi
 ```
 
 So `STA261H1 LINKS_TO STA257H1` reaches the prerequisite **before** the model has read the
-requirement. Until the paid extraction runs, the graph has no `REQUIRES` edges. The link edge then
+requirement. The paid extraction was not run, so the graph has no `REQUIRES` edges. The link edge then
 carries the step of the chain that multi-hop questions need. It does not say *why* the page links
 the course (prerequisite, exclusion, or just mentioned). The fact line shown to the answer model
 says so.
@@ -96,5 +96,5 @@ These questions also showed a weakness:
 - Only Toronto gains edges (the two reasons are under "Live result" above).
 - A link to a course that was never crawled is lost: there is no node to point at. 265 of the 708
   codes Toronto pages name were not crawled.
-- After the paid extraction, `REQUIRES` and `EXCLUDES` edges say what the link does not. The two
-  will then overlap; the walk ranks a stated relation before a bare link.
+- With the paid extraction, `REQUIRES` and `EXCLUDES` edges would say what the link does not. The two
+  would then overlap; the walk ranks a stated relation before a bare link.

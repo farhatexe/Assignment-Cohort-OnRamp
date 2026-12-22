@@ -27,7 +27,8 @@ Swagger ┘     │                └─ worker N ─┘
 **Phase 2: Track 1 — GraphRAG.** Questions in natural language, answered with
 citations to the source pages. A knowledge graph of courses and their prerequisites, extracted
 by an LLM, answers multi-hop questions; hybrid search (keywords + vectors) is the baseline it is
-compared with. Built and tested; the paid model runs wait for approval.
+compared with. All features are built and tested. No paid model run was made (total cost $0), so
+retrieval is measured in both modes but answers are not graded; the report lists what that leaves out.
 **Report: [docs/phase2/report.pdf](docs/phase2/report.pdf)** ([source](docs/phase2/report.md)) ·
 architecture: [docs/phase2/architecture.md](docs/phase2/architecture.md) ·
 demo script: [docs/phase2/demo.md](docs/phase2/demo.md) ·
@@ -43,7 +44,8 @@ GraphRAG answers: [docs/phase2/graph-retrieval.md](docs/phase2/graph-retrieval.m
 Ask page and graph view: [docs/phase2/ui.md](docs/phase2/ui.md) ·
 RAG vs GraphRAG results: [docs/phase2/rag-vs-graphrag.md](docs/phase2/rag-vs-graphrag.md) ·
 links as graph edges: [docs/phase2/link-edges.md](docs/phase2/link-edges.md) ·
-re-ranking: [docs/phase2/reranking.md](docs/phase2/reranking.md).
+re-ranking: [docs/phase2/reranking.md](docs/phase2/reranking.md) ·
+free local chat model: [docs/phase2/local-model.md](docs/phase2/local-model.md).
 
 ---
 
@@ -131,6 +133,9 @@ Copy `.env.example` to `.env` to override any default. The file is git-ignored.
 | `ADMIN_PASSWORD`, `VIEWER_PASSWORD` | generated | Web UI and API logins |
 | `POSTGRES_PASSWORD`, `SQLSERVER_PASSWORD`, `RABBITMQ_PASSWORD`, `REDIS_PASSWORD` | generated | Infrastructure passwords (letters and digits only) |
 | `JWT_KEY` | generated | Key that signs API tokens (32+ characters) |
+| `AI_CHAT_PROVIDER` | `Claude` | Phase 2 answers and extraction: `Claude` (needs `ANTHROPIC_API_KEY`), `Local` (free, [local-model.md](docs/phase2/local-model.md)) or `Fake` (free, canned answers) |
+| `ANTHROPIC_API_KEY` | none | Claude API key, only for `AI_CHAT_PROVIDER=Claude` |
+| `EXTRACTION_ENABLED` | `false` | Graph extraction by the model (paid with Claude) |
 | `WEB_PORT`, `API_PORT`, `TESTSITE_PORT`, `RABBITMQ_UI_PORT` | 8080, 8081, 8090, 15672 | Host ports (bound to 127.0.0.1 only) |
 
 A value in `.env` always wins over a generated one. Databases and RabbitMQ read their password only
@@ -262,9 +267,12 @@ dotnet test tests/Scraper.IntegrationTests
 
 | Project | Tests | What |
 |---|---|---|
-| `Scraper.UnitTests` | 83 | URL normalization, robots.txt, HTML cleaning, change detection, retry policy, validation, browser sub-requests |
-| `Scraper.WebTests` | 18 | Web UI pages, login, roles, anti-forgery, behaviour when the API is down |
-| `Scraper.IntegrationTests` | 72 | Real PostgreSQL, SQL Server, Redis and RabbitMQ (Testcontainers; Docker must be running): store, queue, rate limiter, API, full crawls of the test site, crash and duplicate delivery |
+| `Scraper.UnitTests` | 175 | URL normalization, robots.txt, HTML cleaning, change detection, retry policy, validation, browser sub-requests; chunking, models, extraction checks, entity resolution |
+| `Scraper.WebTests` | 22 | Web UI pages, Ask page and graph view, login, roles, anti-forgery, behaviour when the API is down |
+| `Scraper.IntegrationTests` | 129 | Real PostgreSQL, SQL Server, Redis and RabbitMQ (Testcontainers; Docker must be running): store, queue, rate limiter, API, full crawls of the test site, crash and duplicate delivery; indexing, hybrid search, answers, extraction, graph |
+| `eval/` (`python -m unittest discover -s eval`) | 15 | The 30 questions against the crawled pages, and the evaluation runner |
+
+The tests use fake models only: they never call a paid API.
 
 `scripts/smoke-test.sh` starts the stack and checks health, login and the API. It needs Bash (Git Bash on Windows).
 

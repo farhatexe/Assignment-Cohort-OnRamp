@@ -11,17 +11,15 @@ university course catalogs:
 
 Every requirement is mapped to its module and status in [checklist.md](checklist.md).
 
-**Where it stands (2026-12-22).** Everything is built and tested, and $0 has been spent. Four
-steps call Claude and wait for an API key and approval:
+**Status (2026-12-22): complete as built, at a cost of $0.** Every feature is implemented and
+tested. By decision, no paid model call was made, so some results were never measured. They are
+listed here and never given a number below:
 
-| Paid step | Estimate |
-|---|---:|
-| The 50-record extraction test (Haiku vs Opus, D1) | about $1 |
-| The full extraction | about $3 |
-| The graded evaluation | about $6 |
-| The video's answers | under $1 |
-
-The numbers below are retrieval only, which costs nothing.
+| Not measured | Why | What we have instead |
+|---|---|---|
+| Answer correctness and refusal rate over the 30 questions | Needs about 60 real answers and a judge (about $6 with Claude) | Retrieval measured on all 30 questions in both modes; a trial of four questions with a free local model (section 5) |
+| Relations read by the model: `REQUIRES`, `EXCLUDES`, topics | 7,883 calls (about $3 with Claude) | A graph of the facts read by rules, plus Phase 1's links |
+| Haiku against Opus on 50 records (decision D1) | About $1 | The comparison endpoint is built and tested |
 
 ## 1. Architecture (R1)
 
@@ -65,6 +63,7 @@ Details: [chunking.md](chunking.md).
 |---|---|---|---|
 | Extraction | Claude Haiku 5.5 | Claude Opus 5.5 (the 50-record test decides, D1); a local model | Narrow, schema-checked work on 7,883 records: the cheap model |
 | Answers, judge | Claude Opus 5.5 | Haiku | Answers need the stronger model; refusal fallback on Opus |
+| Chat, free option | Qwen3.5 4B on llama.cpp (CPU), off by default | Ollama | No key and no cost; weaker, and 3 to 4 minutes per answer ([local-model.md](local-model.md)) |
 | Embeddings | nomic-embed-text v1.5 on TEI (CPU) | Ollama; a hosted embedding API | Free and local; 228 MB image against 3.3 GB |
 | Vector store | pgvector in the same PostgreSQL | Qdrant | One database: chunks, keywords, vectors and graph join in SQL |
 | Re-ranker (bonus) | bge-reranker-base on TEI, off by default | None (fused order) | Local and free per call |
@@ -73,11 +72,11 @@ Every model sits behind one interface (`IModels`: chat by role, embedding, re-ra
 chosen by configuration. Tests use fake models only. Every call is logged with its tokens and cost
 (`ModelCalls`, `GET /ai/usage`). A spending cap stops extraction at `Extraction__MaxCostUsd`.
 
-**Cost so far: $0.**
+**Total cost: $0.**
 - About 1,900 embedding calls (2.4 M tokens) and 62 re-ranking calls ran locally.
-- Extraction and answers ran on the free fake model.
+- Extraction ran on the free fake model, and the trial answers on the free local one.
 
-The estimated total for the paid steps is about $11. Details: [models.md](models.md),
+Running everything with Claude would cost about $11 (an estimate). Details: [models.md](models.md),
 [extraction.md](extraction.md#cost).
 
 ## 4. Ontology and the merge check (R4)
@@ -91,7 +90,7 @@ The model reads only what the page's structure cannot give: requirement logic an
 Every fact keeps its page, version, chunk and supporting text. A fact whose text is not in its
 chunk is rejected.
 
-The live graph, built from structural facts only (before the paid extraction), has:
+The live graph, built from structural facts only (the model extraction was not run), has:
 
 | Nodes | Count |
 |---|---:|
@@ -116,7 +115,7 @@ The live graph, built from structural facts only (before the paid extraction), h
 - The first sample had **19 of 20** right. The wrong one joined four unrelated MIT resource pages
   under a placeholder department.
 - After the fix, **20 of 20** were right.
-- It will be repeated after the paid extraction, which adds the written-form merges.
+- The merges that only the model's facts would add (other written forms of a course) are not in the sample.
 
 Details: [entity-resolution.md](entity-resolution.md).
 
@@ -135,7 +134,8 @@ There are 30 questions with expected answers and URLs ([evaluation.md](evaluatio
 Metrics:
 - **Recall@5:** one expected page is in the top 5 chunks.
 - **Complete@5:** every expected page is.
-- Graded answers and the refusal rate come with the paid run.
+- **Answer correctness** and **refusal rate:** the runner and judge are built and tested, but were
+  not run on the 30 questions (see the status above).
 
 Retrieval only:
 
@@ -154,12 +154,26 @@ Retrieval only:
   one CSU page. The graph starts from every course the question names.
 - **Multi-hop:** GraphRAG did not win at first.
 - **Three failures examined** (mh02, mh03, mh05), all multi-hop: each needed a relation only the
-  model reads (`REQUIRES`, `EXCLUDES`), and the paid extraction has not run.
+  model reads (`REQUIRES`, `EXCLUDES`), and the model extraction was not run.
 - **The M15 fix:** Phase 1's links reach the course a requirement names, and a ranking prefers
   the reached course whose title shares the question's words.
 
 **Caution:** that ranking was tuned while looking at these failures. Six new questions, run once,
 give a smaller gain: 6 of 7 crawled pages found, against 5 for RAG.
+
+**Real answers: a trial of four questions** with the free local model (Qwen3.5 4B), compared by
+hand with the expected answers:
+
+| Question | Mode | Result |
+|---|---|---|
+| sf01, single fact | RAG | Correct, cited |
+| ms01, multi-source | RAG | Correct, both sites cited |
+| ls01, listing | GraphRAG | Partly correct: 4 of 5 items |
+| mh01, multi-hop | GraphRAG | Wrong: refused, although the first source had the answer |
+
+This shows the path from question to cited answer working with a real model. It is far too small to
+compare the two modes. In both weak cases retrieval had found the right page, so the small model
+was the limit. Details: [local-model.md](local-model.md#trial-four-questions).
 
 Details: [rag-vs-graphrag.md](rag-vs-graphrag.md), [link-edges.md](link-edges.md).
 
@@ -178,7 +192,7 @@ The prompts are files in the repository, not strings in code:
 
 `sh scripts/dump-db.sh` writes the whole database to one compressed file: 152 MB, in about 20
 seconds. The password hashes are left out. A restore was tested and matched the live row counts.
-The final dump is made after the paid runs. Details: [database-dump.md](database-dump.md).
+Details: [database-dump.md](database-dump.md).
 
 ## 8. Bonuses
 
@@ -204,16 +218,16 @@ Details: [index-jobs.md](index-jobs.md), [extraction.md](extraction.md).
 
 ## 10. Limits
 
-- **Coverage.** Toronto pages name 708 courses; 443 were crawled (decision D5, proposed). A
+- **Coverage.** Toronto pages name 708 courses; 443 were crawled (decision D5). A
   question about an uncrawled course has no page to cite.
-- **The paid steps.** Until they run, the graph has no `REQUIRES` / `EXCLUDES` / topic edges from
-  the model, and the answers are not graded.
+- **No paid model runs.** The graph has no `REQUIRES` / `EXCLUDES` edges, and topics only for MIT.
+  Answers were not graded, so the comparison of RAG and GraphRAG is about retrieval, not answers.
 - **Small samples.** Eight multi-hop questions, and the six new ones. The percentages move 12
   points per question.
 
 ## 11. Video (R8)
 
-The script is in [demo.md](demo.md). It covers:
+The video is recorded separately, following the script in [demo.md](demo.md). It covers:
 - single-fact, multi-source and multi-hop questions with citations;
 - a refusal;
 - a changed page updating the answer;

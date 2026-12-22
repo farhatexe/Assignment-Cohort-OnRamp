@@ -35,8 +35,8 @@ The dump creates the `vector` extension itself; our PostgreSQL image has pgvecto
 
 `Users` was empty, as intended. The check database was then dropped.
 
-## When to make the final one
+## What it holds
 
-After the paid extraction and the paid evaluation, so that the dump holds the model's facts and
-the full graph. The dump of 2026-12-22 has the structural facts only (the extraction model was
-the free fake).
+The dump of 2026-12-22 is the one to hand in: the crawled pages, chunks, vectors, and the graph of
+facts read by rules plus Phase 1's links. It has no facts from the model, because the paid
+extraction was not run. After any later run, make a new dump the same way.
