@@ -85,6 +85,9 @@ public sealed class RerankOptions
     public string Model { get; set; } = "BAAI/bge-reranker-base";
 
     public string Url { get; set; } = "http://reranker:80";
+
+    /// <summary>Texts per request; the server refuses more than its --max-client-batch-size (32).</summary>
+    public int BatchSize { get; set; } = 32;
 }
 
 /// <summary>USD per million tokens.</summary>

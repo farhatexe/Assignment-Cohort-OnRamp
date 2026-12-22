@@ -27,6 +27,20 @@ public sealed class RerankModelTests
     }
 
     [Fact]
+    public async Task Tei_sends_no_more_texts_at_once_than_the_server_accepts()
+    {
+        // Each batch is answered with its own indexes; the score is the text's number, so the order can be checked.
+        var handler = new RecordingHandler((_, body) => "[" + string.Join(",", JsonDocument.Parse(body).RootElement.GetProperty("texts")
+            .EnumerateArray().Select((t, i) => $$"""{"index":{{i}},"score":{{t.GetString()}}}""").Reverse()) + "]");
+        var model = new TeiRerankModel(new HttpClient(handler), new RerankOptions { Url = "http://reranker.test" });
+
+        var result = await model.RerankAsync("q", [.. Enumerable.Range(0, 60).Select(i => $"{i}")]);
+
+        Assert.Equal(Enumerable.Range(0, 60).Select(i => (double)i), result.Scores);
+        Assert.Equal(2, handler.Requests.Count); // 32 + 28
+    }
+
+    [Fact]
     public async Task Tei_answer_that_misses_a_text_is_an_error_and_no_texts_need_no_call()
     {
         var handler = new RecordingHandler((_, _) => """[{"index":0,"score":0.5}]""");
