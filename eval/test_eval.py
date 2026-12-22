@@ -2,8 +2,10 @@
 
     python -m unittest discover -s eval -v
 """
+import contextlib
 import copy
 import csv
+import io
 import json
 import tempfile
 import unittest
@@ -82,6 +84,31 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual("incorrect", run_eval.grade(self.QUESTION, 200, refused, judge)["verdict"])
         self.assertEqual("error", run_eval.grade(self.QUESTION, 503, None, judge)["verdict"])
         self.assertEqual([], judge.client.requests)
+
+    def test_without_a_judge_rules_still_grade_and_a_readers_verdicts_are_added_later(self):
+        def row(i, question, answer):
+            return {"id": i, "category": "single_fact" if question["answerable"] else "unanswerable", "recallAt5": None, "hybridWarnings": [],
+                    **{k: question[k] for k in ("question", "expectedAnswer", "answerable")}, "askStatus": 200, "answer": answer,
+                    "refused": not answer["answerable"], "judgement": run_eval.grade(question, 200, answer, None)}
+
+        rows = [row("a", self.QUESTION, {"answerable": True, "text": "A. [1]"}), row("b", self.UNANSWERABLE, {"answerable": False, "text": "No."})]
+        self.assertEqual([None, "correct"], [(r["judgement"] or {}).get("verdict") for r in rows])
+        meta = {"mode": "rag", "setting": "small", "retrievalOnly": False, "finishedAt": "t", "commit": "c", "judgeModel": None,
+                "judgeCostUsd": 0.0, "answerModel": "small-model"}
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            out = Path(tmp)
+            self.assertEqual(1, run_eval.write_results(out, rows, meta)["ungraded"])
+            self.assertIn("1 answers are not graded yet", (out / "summary.md").read_text(encoding="utf-8"))
+
+            (out / "grades.csv").write_text("id,verdict,reason\na,partially_correct,Half.\n", encoding="utf-8")
+            run_eval.apply_grades(out, "a reader")
+
+            summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual((0, 1.0, 1.0), (summary["ungraded"], summary["byCategory"]["single_fact"]["partiallyCorrect"], summary["overall"]["refusalRate"]))
+            self.assertIn("Answers: small-model. Graded by: a reader.", (out / "summary.md").read_text(encoding="utf-8"))
+            (out / "grades.csv").write_text("id,verdict,reason\n", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                run_eval.apply_grades(out, "a reader")  # an answer without a verdict
 
     def test_judge_sends_structured_output_request_and_counts_cost(self):
         client = FakeClient()

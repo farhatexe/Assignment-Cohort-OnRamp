@@ -12,6 +12,13 @@
     python eval/run_eval.py run --setting small
     python eval/run_eval.py run --mode graph
 
+    # Free: answers from the configured model (AI_CHAT_PROVIDER=Local), graded afterwards by a reader.
+    # --label keeps them apart from the other results (eval/results/small-local/, graph-local/);
+    # --resume keeps the answers an interrupted run already has.
+    python eval/run_eval.py run --setting small --no-judge --label local
+    python eval/run_eval.py run --mode graph --no-judge --label local
+    python eval/run_eval.py apply-grades eval/results/small-local --by "..."   # reads grades.csv: id,verdict,reason
+
     # RAG and GraphRAG side by side, per category, with the questions where they differ
     python eval/run_eval.py compare eval/results/small eval/results/graph
 
@@ -88,7 +95,7 @@ class Api:
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=300) as response:
+            with urllib.request.urlopen(request, timeout=900) as response:
                 return response.status, json.loads(response.read() or b"null")
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read() or b"null")
@@ -167,6 +174,8 @@ def grade(question, ask_status, answer, judge):
                 "reason": "Refused, as expected." if refused else "Answered a question the sources cannot answer."}
     if refused:
         return {"verdict": "incorrect", "reason": "Refused a question the sources answer."}
+    if judge is None:
+        return None  # --no-judge: a reader grades it later (apply-grades)
     return judge.grade(question["question"], question["expectedAnswer"], answer["text"])
 
 
@@ -192,7 +201,8 @@ def summarize(rows):
         }
 
     by_category = {c: metrics([r for r in rows if r["category"] == c]) for c in CATEGORIES}
-    return {"byCategory": by_category, "overall": metrics(rows)}
+    return {"byCategory": by_category, "overall": metrics(rows),
+            "ungraded": sum(1 for r in rows if "askStatus" in r and not r.get("judgement"))}
 
 
 def markdown(summary, meta):
@@ -205,8 +215,10 @@ def markdown(summary, meta):
         (f"# Evaluation: GraphRAG (mode `graph`)" if meta.get("mode") == "graph" else f"# Evaluation: setting `{meta['setting']}`")
         + (" (retrieval only)" if meta["retrievalOnly"] else ""),
         "",
-        f"Run {meta['finishedAt']} on commit `{meta['commit']}`. Judge: {meta['judgeModel'] or 'not run'}, "
-        f"cost ${meta['judgeCostUsd']:.2f} (answer costs are in the ModelCalls table).",
+        f"Run {meta['finishedAt']} on commit `{meta['commit']}`. "
+        + (f"Answers: {meta['answerModel']}. " if meta.get("answerModel") else "")
+        + (f"Graded by: {meta['gradedBy']}." if meta.get("gradedBy") else
+           f"Judge: {meta['judgeModel'] or 'not run'}, cost ${meta['judgeCostUsd']:.2f} (answer costs are in the ModelCalls table)."),
         "",
         "| Category | Questions | Recall@5 | Complete@5 | Correct | Partly correct | Refusal rate | Errors | Vector degraded |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
@@ -214,10 +226,32 @@ def markdown(summary, meta):
     for name, m in [*summary["byCategory"].items(), ("**overall**", summary["overall"])]:
         lines.append(f"| {name} | {m['questions']} | {cell(m['recallAt5'])} | {cell(m['completeAt5'])} | {cell(m['correct'])} | {cell(m['partiallyCorrect'])} | "
                      f"{cell(m['refusalRate'])} | {m['errors']} | {m['vectorDegraded']} |")
+    if summary.get("ungraded"):
+        lines += ["", f"**{summary['ungraded']} answers are not graded yet**: the Correct columns count only refusals and errors until `apply-grades` is run."]
     lines += ["", "Recall@5: an expected page is among the top 5 chunks; Complete@5: every expected page is (what a multi-source or "
               "multi-hop answer needs). Both count answerable questions only; the refusal rate counts unanswerable ones. "
               "\"Vector degraded\": questions where hybrid search fell back to keyword-only (the embedding server was busy)."]
     return "\n".join(lines) + "\n"
+
+
+def apply_grades(folder, by):
+    """Adds the verdicts in <folder>/grades.csv (id, verdict, reason) to a --no-judge run and rebuilds its summary."""
+    folder = Path(folder)
+    rows = [json.loads(line) for line in (folder / "raw.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    meta = json.loads((folder / "summary.json").read_text(encoding="utf-8"))["meta"]
+    with open(folder / "grades.csv", encoding="utf-8", newline="") as f:
+        grades = {r["id"]: r for r in csv.DictReader(f)}
+    for row in rows:
+        by_rule = row["askStatus"] != 200 or row["refused"] or not row["answerable"]
+        if by_rule:
+            if row["id"] in grades:
+                raise SystemExit(f"{row['id']} is graded by rule (refusal, error or unanswerable): remove it from grades.csv")
+            continue
+        g = grades.get(row["id"]) or sys.exit(f"grades.csv has no verdict for {row['id']}")
+        if g["verdict"] not in VERDICTS:
+            raise SystemExit(f"{row['id']}: verdict must be one of {VERDICTS}")
+        row["judgement"] = {"verdict": g["verdict"], "reason": g["reason"]}
+    write_results(folder, rows, {**meta, "gradedBy": by})
 
 
 def write_hand_check(rows, path):
@@ -297,17 +331,27 @@ def run(args):
     graph = args.mode == "graph"
     if not args.links and not (graph and args.retrieval_only):
         sys.exit("--no-links measures graph retrieval only: use it with --mode graph --retrieval-only")
-    judge = None if args.retrieval_only else Judge()
+    if args.retrieval_only and args.no_judge:
+        sys.exit("--no-judge asks for answers without grading them; --retrieval-only asks for no answers")
+    judge = None if args.retrieval_only or args.no_judge else Judge()
     setting = "small" if graph else args.setting
     if graph and args.rerank:
         sys.exit("--rerank re-orders hybrid search: use it with mode rag")
     folder = ("graph" + ("" if args.links else "-nolinks")) if graph else setting + ("-rerank" if args.rerank else "")
+    folder += f"-{args.label}" if args.label else ""
     out = ROOT / "eval" / "results" / folder
     out.mkdir(parents=True, exist_ok=True)
     started = datetime.now(timezone.utc)
 
-    rows = []
+    # Written after every question, so an interrupted run loses nothing (--resume).
+    progress = out / "progress.jsonl"
+    rows = [json.loads(line) for line in progress.read_text(encoding="utf-8").splitlines()] if args.resume and progress.exists() else []
+    rows = [r for r in rows if r.get("askStatus", 200) == 200]  # failed answers are asked again
+    progress.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    done = {r["id"] for r in rows}
     for q in questions:
+        if q["id"] in done:
+            continue
         if graph:
             status, found = api.graph(q["question"], links=args.links)
             items = found.get("chunks", []) if status == 200 else []
@@ -329,7 +373,7 @@ def run(args):
             row["graph"] = {"seeds": [{"key": s["key"], "how": s["how"], "matched": s["matched"]} for s in found["seeds"]],
                             "nodes": len(found["nodes"]), "edges": len(found["edges"]), "facts": len(found["facts"]),
                             "warnings": found["warnings"]}
-        if judge:
+        if not args.retrieval_only:
             started_ask = time.monotonic()
             ask_status, answer = api.ask(q["question"], setting, args.mode, args.rerank)
             row.update({"askStatus": ask_status, "askSeconds": round(time.monotonic() - started_ask, 1),
@@ -337,29 +381,41 @@ def run(args):
                         "refused": ask_status == 200 and not answer["answerable"]})
             row["judgement"] = grade(q, ask_status, answer, judge)
         rows.append(row)
-        verdict = row.get("judgement", {}).get("verdict", "")
-        print(f"{q['id']}: recall@5={row['recallAt5']} {verdict}", flush=True)
+        with open(progress, "a", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        verdict = (row.get("judgement") or {}).get("verdict", "")
+        print(f"{q['id']}: recall@5={row['recallAt5']} {verdict} {row.get('askSeconds', '')}", flush=True)
 
-    summary = summarize(rows)
+    order = {q["id"]: i for i, q in enumerate(questions)}
+    rows.sort(key=lambda r: order[r["id"]])
     meta = {
         "mode": args.mode, "setting": setting, "links": args.links if graph else None, "rerank": args.rerank,
         "retrievalOnly": args.retrieval_only,
         "startedAt": started.isoformat(timespec="seconds"), "finishedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=ROOT).stdout.strip(),
         "judgeModel": JUDGE_MODEL if judge else None, "judgeCostUsd": round(judge.cost, 4) if judge else 0.0,
+        "answerModel": next((r["answer"]["model"] for r in rows if r.get("answer") and r["answer"]["model"]), None),
     }
+    summary = write_results(out, rows, meta)
+    progress.unlink()
+    degraded = summary["overall"]["vectorDegraded"]
+    if degraded:
+        print(f"WARNING: {degraded} of {len(rows)} questions fell back to keyword-only search (the embedding server was busy "
+              "or down). These numbers do not measure hybrid search: run again when indexing has finished.")
+
+
+def write_results(out, rows, meta):
+    """raw.jsonl, summary.json, summary.md and, for graded answers, hand_check.csv."""
+    summary = summarize(rows)
     with open(out / "raw.jsonl", "w", encoding="utf-8", newline="\n") as f:
         for row in rows:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
     (out / "summary.json").write_text(json.dumps({"meta": meta, **summary}, indent=2) + "\n", encoding="utf-8")
     (out / "summary.md").write_text(markdown(summary, meta), encoding="utf-8")
-    if judge:
+    if any(r.get("judgement") for r in rows):
         write_hand_check(rows, out / "hand_check.csv")
     print(markdown(summary, meta))
-    degraded = summary["overall"]["vectorDegraded"]
-    if degraded:
-        print(f"WARNING: {degraded} of {len(rows)} questions fell back to keyword-only search (the embedding server was busy "
-              "or down). These numbers do not measure hybrid search: run again when indexing has finished.")
+    return summary
 
 
 def main(argv=None):
@@ -373,6 +429,13 @@ def main(argv=None):
                             help="graph mode without the link edges (bonus C+); results in eval/results/graph-nolinks/")
     run_parser.add_argument("--rerank", action="store_true",
                             help="mode rag with the re-ranker (bonus A+, needs AI_RERANK_PROVIDER=Tei); results in eval/results/<setting>-rerank/")
+    run_parser.add_argument("--no-judge", action="store_true",
+                            help="ask for answers but do not call the paid judge; grade them later with apply-grades")
+    run_parser.add_argument("--label", help="added to the results folder's name, e.g. local")
+    run_parser.add_argument("--resume", action="store_true", help="continue an interrupted run")
+    grades_parser = commands.add_parser("apply-grades", help="add a reader's verdicts (grades.csv) to a --no-judge run")
+    grades_parser.add_argument("folder")
+    grades_parser.add_argument("--by", required=True, help="who graded the answers; shown in the summary")
     compare_parser = commands.add_parser("compare", help="two result folders side by side, per category")
     compare_parser.add_argument("a")
     compare_parser.add_argument("b")
@@ -387,6 +450,8 @@ def main(argv=None):
         print(table)
         if args.out:
             Path(args.out).write_text(table, encoding="utf-8")
+    elif args.command == "apply-grades":
+        apply_grades(args.folder, args.by)
     else:
         print(json.dumps(agreement(args.csv), indent=2))
 
