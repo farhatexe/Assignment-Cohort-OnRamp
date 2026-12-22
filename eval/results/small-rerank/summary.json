@@ -1,0 +1,82 @@
+{
+  "meta": {
+    "mode": "rag",
+    "setting": "small",
+    "links": null,
+    "rerank": true,
+    "retrievalOnly": true,
+    "startedAt": "2026-12-22T07:27:21+00:00",
+    "finishedAt": "2026-12-22T07:39:41+00:00",
+    "commit": "379c62f",
+    "judgeModel": null,
+    "judgeCostUsd": 0.0
+  },
+  "byCategory": {
+    "single_fact": {
+      "questions": 10,
+      "recallAt5": 1.0,
+      "completeAt5": 1.0,
+      "correct": null,
+      "partiallyCorrect": null,
+      "refusalRate": null,
+      "falseRefusals": null,
+      "errors": 0,
+      "vectorDegraded": 0
+    },
+    "multi_source": {
+      "questions": 6,
+      "recallAt5": 1.0,
+      "completeAt5": 0.5,
+      "correct": null,
+      "partiallyCorrect": null,
+      "refusalRate": null,
+      "falseRefusals": null,
+      "errors": 0,
+      "vectorDegraded": 0
+    },
+    "multi_hop": {
+      "questions": 8,
+      "recallAt5": 1.0,
+      "completeAt5": 0.75,
+      "correct": null,
+      "partiallyCorrect": null,
+      "refusalRate": null,
+      "falseRefusals": null,
+      "errors": 0,
+      "vectorDegraded": 0
+    },
+    "listing": {
+      "questions": 2,
+      "recallAt5": 1.0,
+      "completeAt5": 1.0,
+      "correct": null,
+      "partiallyCorrect": null,
+      "refusalRate": null,
+      "falseRefusals": null,
+      "errors": 0,
+      "vectorDegraded": 0
+    },
+    "unanswerable": {
+      "questions": 4,
+      "recallAt5": null,
+      "completeAt5": null,
+      "correct": null,
+      "partiallyCorrect": null,
+      "refusalRate": null,
+      "falseRefusals": null,
+      "errors": 0,
+      "vectorDegraded": 0
+    }
+  },
+  "overall": {
+    "questions": 30,
+    "recallAt5": 1.0,
+    "completeAt5": 0.808,
+    "correct": null,
+    "partiallyCorrect": null,
+    "refusalRate": null,
+    "falseRefusals": null,
+    "errors": 0,
+    "vectorDegraded": 0
+  }
+}

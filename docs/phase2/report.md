@@ -185,9 +185,11 @@ The final dump is made after the paid runs. Details: [database-dump.md](database
 - **Phase 1 links as graph edges (C+).** Done and measured: 1,780 `LINKS_TO` edges. With the
   M15 ranking, graph multi-hop Complete@5 is 75% without the edges and 100% with them
   ([link-edges.md](link-edges.md)).
-- **Re-ranking (A+).** A cross-encoder is built and tested behind the model interface. The
-  measurement waits for approval to download the model (about 1.1 GB). A word-overlap re-ranker,
-  tried as a free check, made retrieval worse (69% → 62% Complete@5) ([reranking.md](reranking.md)).
+- **Re-ranking (A+).** Done and measured: a local cross-encoder (`bge-reranker-base`) raises
+  hybrid RAG's Complete@5 from 69% to **81%** on small chunks and from 62% to **81%** on large ones,
+  where Recall@5 also goes from 92% to 100%. It still trails GraphRAG: it scores each chunk alone,
+  so one page or university can fill the top 5. It takes about 23 seconds per question on a laptop
+  CPU, so it is off by default ([reranking.md](reranking.md)).
 
 ## 9. Limits
 

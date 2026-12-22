@@ -113,7 +113,7 @@ string" gap does not apply.
 | A9 | Citations to chunks that were not retrieved are removed | Done (M6) |
 | A10 | "The sources do not say" when the answer is not there (refusal) | Done (M6) |
 | A11 | Multi-source answers cite both sites | Done (M6, tested with a scripted model) |
-| A+ | Bonus: re-ranking step and its effect on the metrics (4) | Doing (M15): cross-encoder re-ranker built and tested ([reranking.md](reranking.md)); the measurement waits for approval to download the model (about 1.1 GB) |
+| A+ | Bonus: re-ranking step and its effect on the metrics (4) | Done (M15): cross-encoder re-ranker, Complete@5 69% → 81% (`small`) and 62% → 81% (`large`), about 23 s per question on CPU, off by default ([reranking.md](reranking.md)) |
 
 ### Part B — Evaluation (15)
 

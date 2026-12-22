@@ -47,19 +47,61 @@ python eval/run_eval.py compare eval/results/small eval/results/small-rerank --o
 
 ## Effect on the metrics
 
-**Not measured yet.** The model download (about 1.1 GB from huggingface.co) waits for approval,
-and the disk had 4.5 GB free.
+Measured on 2026-12-22 with `bge-reranker-base`, on the 30 questions, retrieval only. Each cell is
+Recall@5 / Complete@5 (one expected page in the top 5 / every expected page).
 
-Two things are known already:
+| Category | `small` | `small`, re-ranked | `large` | `large`, re-ranked |
+|---|---:|---:|---:|---:|
+| single fact (10) | 100% / 100% | 100% / 100% | 90% / 90% | 100% / 100% |
+| multi-source (6) | 100% / 17% | 100% / **50%** | 100% / 17% | 100% / **50%** |
+| multi-hop (8) | 100% / 62% | 100% / **75%** | 88% / 50% | 100% / **75%** |
+| listing (2) | 100% / 100% | 100% / 100% | 100% / 100% | 100% / 100% |
+| **overall** | 100% / 69% | 100% / **81%** | 92% / 62% | 100% / **81%** |
 
-- **The wiring works end to end.** The live API with the fake re-ranker re-ordered every one of
-  the 30 questions without an error.
-- **Word overlap is not enough.** That fake, which scores a chunk by the share of the question's
-  words it holds, made retrieval **worse**: Complete@5 fell from 69% to 62% overall, and
-  multi-source fell from 17% to 0%. Hybrid search already counts words, so counting them again
-  only pushes the chunks that repeat the question to the top. A real cross-encoder is the test.
+Per question: [small](../../eval/results/comparison-rerank.md),
+[large](../../eval/results/comparison-rerank-large.md). The runs without re-ranking were repeated on
+the same code and gave the same top 5 for every question, so the difference is the re-ranker's.
 
-What to look for when it runs:
-- Complete@5 on multi-source questions (17% with RAG, 100% with GraphRAG). A re-ranker scores
-  each chunk on its own, so it may not fix the "five chunks of one page" problem.
-- Single-fact Recall@5 on the large chunks (90%).
+**It helps.**
+- **Small chunks:** three questions become complete (ms02, ms06, mh03), and none gets worse.
+- **Large chunks:** six questions become complete (sf03, ms02, ms03, ms06, mh03, mh05) and one is
+  lost (ms01). The two that found no expected page (sf03, mh01) now find one.
+- With re-ranking, the two chunk settings score the same. It repairs most of what large chunks lose.
+
+**It does not reach GraphRAG**, which has every expected page for all 26 answerable questions
+([rag-vs-graphrag.md](rag-vs-graphrag.md)); that ranking was tuned on some of these questions, and
+the re-ranker was not. Five questions stay incomplete on small chunks:
+
+| Question | What fills the top 5 |
+|---|---|
+| ms03, ms04, ms05 | Chunks of Colorado State pages; the second university's page is missing |
+| mh01 | The course that answers is first, but the course the question starts from is missing |
+| mh02 | Toronto search-listing pages; the prerequisite's own page is missing |
+
+The cause is the same each time. A re-ranker scores each chunk **on its own**, so it cannot know
+that the top 5 already covers one course and still needs the other. ms01 on large chunks shows it
+going wrong: five Toronto linear algebra pages pushed out the MIT page. The graph starts from every
+course the question names, so it does not have this problem.
+
+**Word overlap is not enough.** The fake re-ranker, which scores a chunk by the share of the
+question's words it holds, made retrieval worse (Complete@5 69% → 62%). The gain comes from the
+model.
+
+## Speed, and why it is off by default
+
+| Per question, 20 candidates, laptop CPU, whole stack running | Median | Range |
+|---|---:|---:|
+| `small` | 23 s | 13–36 s |
+| `large` | 21 s | 14–41 s |
+
+The container also holds about 4.3 GB of memory. That is too slow for someone waiting on the Ask
+page, so re-ranking stays **off by default** and is chosen per request. A GPU, or fewer
+candidates, would be the way to use it live; neither was tried.
+
+Two problems showed up only with the real server, and both are fixed:
+- It accepts at most 32 texts per request, and `/ask` can send up to 60. They now go in batches
+  (`Ai__Rerank__BatchSize`).
+- The 30-second timeout was too short: some questions took longer. It is now 2 minutes.
+
+**Limit.** 30 questions is a small set: one multi-source question is 17 points, and one multi-hop
+question is 12.

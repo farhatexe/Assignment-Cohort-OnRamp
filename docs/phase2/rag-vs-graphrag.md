@@ -71,8 +71,8 @@ GraphRAG is a graph of structure (departments, breadth categories, renumbering, 
 already beats RAG where the question names its entities. It cannot yet follow requirement chains.
 
 **Second weakness:** a department code in the question ("CSC", "STA") is a weak start. Its
-one-hop neighborhood is dozens of courses, and they crowd out better chunks. This is a
-candidate for the re-ranking bonus (M15).
+one-hop neighborhood is dozens of courses, and they crowd out better chunks. Re-ranking
+(M15) was measured on hybrid search only, not on the graph's chunks ([reranking.md](reranking.md)).
 
 ## Still to run (paid, needs approval)
 
