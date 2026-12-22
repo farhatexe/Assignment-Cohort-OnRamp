@@ -85,6 +85,7 @@ public static class InfrastructureSetup
         services.AddHttpClient(TeiEmbeddingModel.ClientName, c => c.Timeout = TimeSpan.FromMinutes(5)); // a batch of large chunks on CPU
         services.AddHttpClient(TeiRerankModel.ClientName, c => c.Timeout = TimeSpan.FromMinutes(2)); // one question, a few dozen chunks: 20 took about 20 s on a laptop CPU
         services.AddHttpClient(OllamaEmbeddingModel.ClientName, c => c.Timeout = TimeSpan.FromMinutes(5)); // first call loads the model
+        services.AddHttpClient(LocalChatModel.ClientName, c => c.Timeout = TimeSpan.FromMinutes(10)); // a small model reading a few thousand tokens on a laptop CPU
         return services;
     }
 

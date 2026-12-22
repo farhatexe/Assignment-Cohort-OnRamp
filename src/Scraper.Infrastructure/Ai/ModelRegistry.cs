@@ -63,8 +63,9 @@ public sealed class ModelRegistry(IOptions<AiOptions> options, IHttpClientFactor
         IChatModel chat = o.Provider.ToLowerInvariant() switch
         {
             "claude" => new ClaudeChatModel(_claude.Value, model, effort),
+            "local" => new LocalChatModel(http.CreateClient(LocalChatModel.ClientName), o.Local), // one loaded model for every role
             "fake" => new FakeChatModel(model),
-            _ => throw new InvalidOperationException($"Unknown Ai__Chat__Provider '{o.Provider}' (use Claude or Fake)"),
+            _ => throw new InvalidOperationException($"Unknown Ai__Chat__Provider '{o.Provider}' (use Claude, Local or Fake)"),
         };
         return new MeteredChatModel(chat, role, log);
     }

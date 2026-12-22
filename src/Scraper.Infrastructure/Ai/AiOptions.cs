@@ -4,7 +4,7 @@ namespace Scraper.Infrastructure.Ai;
 
 /// <summary>
 /// Which models Phase 2 uses (environment: Ai__*). Defaults follow decisions D1 and D2:
-///   Ai__Chat__Provider = Claude | Fake
+///   Ai__Chat__Provider = Claude | Local | Fake   (Local: Ai__Chat__Local__Url and __Model)
 ///   Ai__Chat__Roles__Extraction__Model = claude-haiku-5-5   (and __Effort)
 ///   Ai__Chat__Roles__Answer__Model = claude-opus-5-5
 ///   Ai__Embedding__Provider = Tei | Ollama | Fake, Ai__Embedding__Model, __Dimensions, __Url
@@ -35,7 +35,10 @@ public sealed class AiOptions
 
 public sealed class ChatOptions
 {
+    /// <summary>Claude (the default), Local (a model on our own machine, for every role) or Fake.</summary>
     public string Provider { get; set; } = "Claude";
+
+    public LocalChatOptions Local { get; set; } = new();
 
     public Dictionary<ModelRole, RoleOptions> Roles { get; set; } = new()
     {
@@ -51,6 +54,19 @@ public sealed class RoleOptions
 
     /// <summary>low | medium | high | xhigh | max. How hard the model thinks (and how many tokens it spends).</summary>
     public string Effort { get; set; } = "medium";
+}
+
+/// <summary>The local chat server (compose profile "local-chat"): Ai__Chat__Local__Url, __Model, __MaxTokens.</summary>
+public sealed class LocalChatOptions
+{
+    /// <summary>The server (with Ollama: http://ollama:11434).</summary>
+    public string Url { get; set; } = "http://chat:8080";
+
+    /// <summary>The one model the server has loaded; it serves every role, whatever model the role names.</summary>
+    public string Model { get; set; } = "qwen3.5-4b";
+
+    /// <summary>Most tokens per answer. Lower than Claude's limit: a small model that repeats itself would run for half an hour.</summary>
+    public int MaxTokens { get; set; } = 1500;
 }
 
 public sealed class EmbeddingOptions

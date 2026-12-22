@@ -123,6 +123,29 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  # A free chat model on this machine, instead of Claude: llama.cpp serving Qwen3.5 4B on the CPU.
+  # The model (2.7 GB) is downloaded from huggingface.co on the first start and kept in a volume.
+  # Slower and weaker than Claude; needs about 4 GB of memory. Off unless asked:
+  #   docker compose --profile local-chat up -d chat, then AI_CHAT_PROVIDER=Local for the api.
+  chat:
+    image: ghcr.io/ggml-org/llama.cpp:server-b13597
+    profiles: ["local-chat"]
+    # One request at a time, so each gets the whole context (16K tokens; our prompts are under 6K).
+    # --cache-ram: keep at most 512 MB of old prompts in memory (the default is 8 GB).
+    command: ["-hf", "unsloth/Qwen3.5-4B-GGUF:Q4_K_M", "--no-mmproj", "--alias", "qwen3.5-4b", "--host", "0.0.0.0", "--port", "8080", "--ctx-size", "16384", "--parallel", "1", "--cache-ram", "512"]
+    mem_limit: 6g
+    environment:
+      LLAMA_CACHE: /models
+    volumes:
+      - chat-models:/models
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 60s
+    restart: unless-stopped
+
   # Our local test site: one container, five host names (one per site in config/sites.json,
   # plus testsite-tracker, a fake analytics host that the JavaScript site calls and the config blocks).
   testsite:
@@ -219,3 +242,4 @@ volumes:
   redis-data:
   testsite-pages:
   embedding-models:
+  chat-models:

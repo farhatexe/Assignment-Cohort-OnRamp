@@ -29,6 +29,7 @@ the full run ([extraction.md](extraction.md#the-50-record-test-decision-d1)).
 | Provider | Kind | Notes |
 |---|---|---|
 | `Claude` | chat | Official Anthropic SDK. JSON answers follow a schema (structured output). Long system prompts can be cached. Opus gets the server-side *refusal fallback*: if it declines in a category that has a recommended fallback model, that model answers in the same call. Haiku 5.5 has no such fallback. |
+| `Local` | chat | A free model on this machine: llama.cpp serving Qwen3.5 4B, the `chat` service (compose profile `local-chat`). One model serves every role. The server forces JSON answers to follow the schema. It accepts the same request as Ollama, so an Ollama server also works. Weaker and slower than Claude ([local-model.md](local-model.md)). |
 | `Tei` | embedding | Default. Hugging Face Text Embeddings Inference, the `embeddings` service in Docker Compose. Runs on the CPU: no cost per call, no text leaves the machine. Adds the `search_document:` / `search_query:` prefixes that nomic expects and returns vectors of length 1. |
 | `Ollama` | embedding | The alternative: the same model on an Ollama server. Not in Docker Compose. |
 | `Tei` (re-ranker) | re-ranker | The `reranker` service, compose profile `rerank`. A cross-encoder on the CPU; no cost per call. |
@@ -39,7 +40,8 @@ the full run ([extraction.md](extraction.md#the-50-record-test-decision-d1)).
 | Environment variable | Default |
 |---|---|
 | `ANTHROPIC_API_KEY` | none. Put it in `.env` only (git ignores `.env`). |
-| `Ai__Chat__Provider` (`AI_CHAT_PROVIDER` in `.env`) | `Claude` (or `Fake`) |
+| `Ai__Chat__Provider` (`AI_CHAT_PROVIDER` in `.env`) | `Claude` (or `Local`, `Fake`) |
+| `Ai__Chat__Local__Url`, `__Model`, `__MaxTokens` | `http://chat:8080`, `qwen3.5-4b`, `1500` |
 | `Ai__Chat__Roles__{Role}__Model`, `__Effort` | see the table above |
 | `Ai__Embedding__Provider`, `__Model`, `__Dimensions`, `__Url` | `Tei`, `nomic-ai/nomic-embed-text-v1.5`, `768`, `http://embeddings:80` |
 | `Ai__Rerank__Provider` (`AI_RERANK_PROVIDER`), `__Model`, `__Url` | `None`, `BAAI/bge-reranker-base`, `http://reranker:80` |
@@ -61,7 +63,7 @@ report takes its "total indexing cost" from here.
 |---|---|---|---|---|
 | Claude Opus 5.5 | $4 | $20 | $0.20 | $5 |
 | Claude Haiku 5.5 | $0.10 | $0.50 | $0.01 | $0.125 |
-| TEI, Ollama, Fake | free | free | | |
+| TEI, Ollama, Local, Fake | free | free | | |
 
 Prices are USD per million tokens, from Anthropic's pricing page in December 2026.
 Haiku 5.5 costs 5 times more for prompts above 100K tokens. Our prompts are one chunk,
@@ -81,8 +83,8 @@ choosing:
 | Built for | embeddings only | running LLMs, embeddings on the side |
 | Memory while indexing | about 3 GB | not measured |
 
-We use Claude for every LLM call, so Ollama's main feature is not needed, and disk space is
-tight on the development machine. On this machine TEI embeds 450 (long chunks) to 900 (short
+Ollama's main feature is running LLMs. We use Claude for those (and, for the free option,
+llama.cpp, whose image is 316 MB), and disk space is tight on the development machine. On this machine TEI embeds 450 (long chunks) to 900 (short
 texts) tokens per second, so the first full index of about 2.5 million tokens takes about an
 hour and a half. After that only new or changed text is embedded.
 The `Ollama` provider stays available with one setting (`Ai__Embedding__Provider=Ollama`).

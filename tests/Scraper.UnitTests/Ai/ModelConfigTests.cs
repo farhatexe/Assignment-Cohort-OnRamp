@@ -39,6 +39,16 @@ public sealed class ModelConfigTests
     }
 
     [Fact]
+    public void The_local_provider_serves_every_role_with_its_one_model()
+    {
+        var models = Build(new() { ["Ai:Chat:Provider"] = "Local", ["Ai:Chat:Local:Model"] = "small-model" });
+
+        // Named by the model that runs, so the usage log never shows a Claude model that was not called.
+        Assert.All(Enum.GetValues<ModelRole>(), role => Assert.Equal(("Local", "small-model"), (models.Chat(role).Provider, models.Chat(role).Model)));
+        Assert.Equal("small-model", models.Chat(ModelRole.Extraction, "claude-opus-5-5").Model);
+    }
+
+    [Fact]
     public void Unknown_provider_is_a_clear_error()
     {
         var models = Build(new() { ["Ai:Chat:Provider"] = "Gpt" });

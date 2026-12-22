@@ -13,8 +13,8 @@ namespace Scraper.Infrastructure.Ai;
 /// </summary>
 public sealed class ModelUsageLog(IServiceScopeFactory scopes, IOptions<AiOptions> options, DatabaseProvider provider, ILogger<ModelUsageLog> logger)
 {
-    /// <summary>Local models (TEI, Ollama) and fakes cost nothing per call.</summary>
-    private static readonly HashSet<string> FreeProviders = new(StringComparer.OrdinalIgnoreCase) { "Tei", "Ollama", "Fake" };
+    /// <summary>Local models (TEI, Ollama, llama.cpp) and fakes cost nothing per call.</summary>
+    private static readonly HashSet<string> FreeProviders = new(StringComparer.OrdinalIgnoreCase) { "Tei", "Ollama", "Local", "Fake" };
 
     public decimal? CostOf(string provider, string model, ModelUsage usage) =>
         FreeProviders.Contains(provider) ? 0m
