@@ -270,7 +270,7 @@ dotnet test tests/Scraper.IntegrationTests
 |---|---|---|
 | `Scraper.UnitTests` | 175 | URL normalization, robots.txt, HTML cleaning, change detection, retry policy, validation, browser sub-requests; chunking, models, extraction checks, entity resolution |
 | `Scraper.WebTests` | 22 | Web UI pages, Ask page and graph view, login, roles, anti-forgery, behaviour when the API is down |
-| `Scraper.IntegrationTests` | 129 | Real PostgreSQL, SQL Server, Redis and RabbitMQ (Testcontainers; Docker must be running): store, queue, rate limiter, API, full crawls of the test site, crash and duplicate delivery; indexing, hybrid search, answers, extraction, graph |
+| `Scraper.IntegrationTests` | 131 | Real PostgreSQL, SQL Server, Redis and RabbitMQ (Testcontainers; Docker must be running): store, queue, rate limiter, API, full crawls of the test site, crash and duplicate delivery; indexing, hybrid search, answers, extraction, graph |
 | `eval/` (`python -m unittest discover -s eval`) | 15 | The 30 questions against the crawled pages, and the evaluation runner |
 
 The tests use fake models only: they never call a paid API.

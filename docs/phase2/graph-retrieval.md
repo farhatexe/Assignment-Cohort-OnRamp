@@ -29,8 +29,9 @@ shown. Code: `GraphRetriever` (`src/Scraper.Infrastructure/Retrieval`), `AnswerS
      example "CS 445 Introduction to Machine Learning REQUIRES CS 165 CS2--Data Structures
      (prerequisite; option group 1 …; minimum grade C)", with the numbers of the sources that
      state it.
-   - **Chunks:** the start nodes' own records first, then the evidence chunks of the facts, up to
-     `topK`. These are the numbered sources.
+   - **Chunks:** the start nodes' own records first, then the rest of the page of each course the
+     question names (at most 3 chunks a page), then the evidence chunks of the facts, up to `topK`.
+     These are the numbered sources.
    - **Prompt:** [answer.graph.user.md](../../src/Scraper.Infrastructure/Prompts/answer.graph.user.md).
      The model may use the facts to connect sources, but a citation always quotes a source.
 4. **Check and return.** Citations are checked as in `rag` mode (a quote must be in its chunk).
@@ -55,8 +56,8 @@ Phase 1's links ([link-edges.md](link-edges.md)).
 
 - **Codes:** a question must name a course in one of its written forms. Misspelled codes are not
   guessed.
-- **Long course pages:** only the chunk with the course's record is shown, so a fact in the page's
-  second chunk can be missed (ls02 in [rag-vs-graphrag.md](rag-vs-graphrag.md#graded-answers)).
+- **Long course pages:** all chunks are shown only for a course the question names. A course the walk
+  reaches is shown with its record's chunk only.
 - **Topics:** only names of the closed topic list match. Other subjects use the search fallback.
 - **Settings:** graph mode always uses the `small` chunks, because the graph's evidence points
   at them.

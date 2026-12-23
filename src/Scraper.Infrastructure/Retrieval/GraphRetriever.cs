@@ -36,7 +36,8 @@ public sealed record GraphRetrieval(
 ///      over the course relations (requires, excludes, cross-listed, replaces, covers), and one hop
 ///      over every relation (the department, the institution, the breadth category).
 ///   3. Give the answer model the facts (edges, nearest first) and the chunks that are their
-///      evidence: the seeds' own records first. The model cites chunks, checked as in mode "rag".
+///      evidence: the seeds' own records first, then the rest of a named course's own page. The
+///      model cites chunks, checked as in mode "rag".
 /// </summary>
 public sealed partial class GraphRetriever(ScraperDbContext db, GraphQueries graph, HybridSearch search)
 {
@@ -45,6 +46,9 @@ public sealed partial class GraphRetriever(ScraperDbContext db, GraphQueries gra
 
     /// <summary>One name in the question may match many nodes ("Calculus"): at most this many are kept.</summary>
     public const int MaxNodesPerName = 4;
+
+    /// <summary>At most this many chunks of a named course's own page, as in mode "rag".</summary>
+    private const int MaxChunksPerPage = Answering.AnswerService.MaxChunksPerDocument;
 
     public static readonly IReadOnlyList<string> CourseRelations = ["REQUIRES", "EXCLUDES", "CROSS_LISTED_AS", "REPLACES", "COVERS"];
 
@@ -143,12 +147,15 @@ public sealed partial class GraphRetriever(ScraperDbContext db, GraphQueries gra
             .Take(MaxFacts)
             .ToList();
 
-        // Chunks: the seeds' own records; then, fact by fact, the own record of the course the fact
+        // Chunks: the seeds' own records; the rest of the pages of the courses the question names (a long
+        // page is several chunks, and its record points at one of them); then, fact by fact, the own record of the course the fact
         // reaches and the fact's evidence. The second step of a chain needs the reached course's page.
         var reached = ranked.Where(e => relations.Contains(e.Type)).Select(Far)
             .Where(k => !seedKeys.Contains(k) && nodes[k].Type == "Course" && nodes[k].Crawled).Distinct().ToList();
         var own = await OwnChunksAsync([.. seedKeys, .. reached], ct);
-        var order = seeds.SelectMany(s => own.GetValueOrDefault(s.Key, []).Take(2))
+        var records = seeds.SelectMany(s => own.GetValueOrDefault(s.Key, []).Take(2)).ToList();
+        var named = seeds.Where(s => s.Type == "Course" && s.How == "name").SelectMany(s => own.GetValueOrDefault(s.Key, []).Take(1)).ToList();
+        var order = records.Concat(await RestOfPagesAsync(named, ct))
             .Concat(ranked.SelectMany(e => (relations.Contains(e.Type) && own.TryGetValue(Far(e), out var reachedOwn) ? reachedOwn.Take(1) : [])
                 .Concat(e.Evidence.Select(v => v.ChunkId).OfType<long>())));
         var chunkIds = new List<long>();
@@ -271,6 +278,29 @@ public sealed partial class GraphRetriever(ScraperDbContext db, GraphQueries gra
             .ToListAsync(ct);
         return rows.GroupBy(r => r.FromKey, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Select(r => r.ChunkId!.Value).Distinct().ToList(), StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// The other chunks of these records' pages, in page order, when the page is about one course (a
+    /// Toronto or MIT course page). A page of many courses (a CSU subject) already has one chunk per course.
+    /// </summary>
+    private async Task<List<long>> RestOfPagesAsync(List<long> recordChunks, CancellationToken ct)
+    {
+        var pages = await db.Chunks.AsNoTracking().Where(c => recordChunks.Contains(c.Id)).Select(c => new { c.Id, c.DocumentId }).ToListAsync(ct);
+        var ids = pages.Select(p => p.DocumentId).Distinct().ToList();
+        var oneCourse = await db.ExtractedFacts.AsNoTracking()
+            .Where(f => f.IsCurrent && f.Kind == GraphFact.Node && f.Type == "Course" && ids.Contains(f.DocumentId))
+            .GroupBy(f => f.DocumentId)
+            .Where(g => g.Select(f => f.FromKey).Distinct().Count() == 1)
+            .Select(g => g.Key)
+            .ToListAsync(ct);
+        var rest = await db.Chunks.AsNoTracking()
+            .Where(c => oneCourse.Contains(c.DocumentId) && c.IsCurrent && c.Setting == GraphExtractor.SmallSetting && !recordChunks.Contains(c.Id))
+            .OrderBy(c => c.Ordinal)
+            .Select(c => new { c.Id, c.DocumentId })
+            .ToListAsync(ct);
+        return [.. recordChunks.Select(r => pages.FirstOrDefault(p => p.Id == r)?.DocumentId).Distinct()
+            .SelectMany(d => rest.Where(c => c.DocumentId == d).Take(MaxChunksPerPage - 1).Select(c => c.Id))];
     }
 
     private async Task<List<HybridHit>> ChunksAsync(List<long> ids, CancellationToken ct)

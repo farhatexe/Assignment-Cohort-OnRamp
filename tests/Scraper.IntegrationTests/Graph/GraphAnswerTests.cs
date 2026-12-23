@@ -94,8 +94,47 @@ public sealed class GraphAnswerTests(PostgresFixture fixture)
         Assert.Empty(answer.Graph!.Seeds);
     }
 
+    [Fact]
+    public async Task A_named_course_whose_page_is_several_chunks_is_shown_with_all_of_them()
+    {
+        var code = $"{_s[..3]}311H1";
+        var filler = string.Concat(Enumerable.Range(1, 60).Select(i => $"Subject {i} is studied with examples. "));
+        await PrepareAsync("uoft-artsci", $"https://artsci.calendar.utoronto.ca/course/{Guid.NewGuid():N}", $"""
+            <html><head><title>{code}: Long Page</title></head><body><h1>{code}: Long Page</h1>
+            <p>Hours</p><p>24L/12T</p>
+            <p>{filler}</p>
+            <p>Exclusion</p><p>{_s[..3]}411H1 is excluded.</p></body></html>
+            """, _ => string.Empty);
+        await using var db = fixture.CreateContext();
+
+        var found = await Retriever(db).RetrieveAsync($"Which courses are exclusions of {code}?", null, 8, default);
+
+        Assert.Equal($"uoft:{code}", Assert.Single(found.Seeds).Key);
+        Assert.True(found.Chunks.Count > 1);
+        Assert.Contains("24L/12T", found.Chunks[0].Text, StringComparison.Ordinal); // the record first
+        Assert.Contains(found.Chunks, c => c.Text.Contains("411H1 is excluded", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_page_of_many_courses_shows_only_the_named_course()
+    {
+        await PrepareAsync(Site, _url, $"""
+            <h1>Graph testing ({_s})</h1>
+            <p>{_s} 110 Pottery Credits: 3 (3-0-0)</p>
+            <p>Course Description: Clay.Prerequisite: None.Term Offered: Fall.</p>
+            <p>{_s} 120 Weaving Credits: 3 (3-0-0)</p>
+            <p>Course Description: Looms.Prerequisite: None.Term Offered: Fall.</p>
+            """, _ => string.Empty);
+        await using var db = fixture.CreateContext();
+
+        var found = await Retriever(db).RetrieveAsync($"Is {_s} 110 hard?", null, 8, default);
+
+        Assert.Contains("Pottery", found.Chunks[0].Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(found.Chunks, c => c.Text.Contains("Weaving", StringComparison.Ordinal));
+    }
+
     /// <summary>The three-course CSU page of <see cref="GraphBuilderTests"/>, extracted and built into the graph.</summary>
-    private async Task PrepareAsync()
+    private Task PrepareAsync()
     {
         var html = $"""
             <h1>Graph testing ({_s})</h1>
@@ -106,22 +145,27 @@ public sealed class GraphAnswerTests(PostgresFixture fixture)
             <p>{_s} 445 Machine Learning Credits: 4 (3-2-0)</p>
             <p>Course Description: Pattern classification.Prerequisite: {_s} 201 with a minimum grade of C.Terms Offered: Fall.</p>
             """;
-        var (id, _) = await IndexingHelpers.SaveAsync(fixture, Site, _url, html);
-        await IndexingHelpers.IndexAsync(fixture, Site, id, new CountingEmbedding());
-
-        var extraction = new ScriptedChat(prompt =>
+        return PrepareAsync(Site, _url, html, prompt =>
         {
             static string Requires(string code, string span) =>
                 $$"""{"course":"{{code}}","kind":"prerequisite","group":1,"minGrade":"","concurrent":false,"span":"{{span}}"}""";
-            var items = prompt.Contains($"Course: {_s} 445", StringComparison.Ordinal) ? Requires($"{_s} 201", $"{_s} 201 with a minimum grade of C")
+            return prompt.Contains($"Course: {_s} 445", StringComparison.Ordinal) ? Requires($"{_s} 201", $"{_s} 201 with a minimum grade of C")
                 : prompt.Contains($"Course: {_s} 201", StringComparison.Ordinal) ? Requires($"{_s} 101", $"{_s} 101")
                 : string.Empty;
-            return $$"""{"requires":[{{items}}],"excludes":[],"crossListed":[],"replaces":[],"topics":[]}""";
         });
+    }
+
+    /// <summary>Stores, indexes and extracts one page, and builds the graph; <paramref name="requires"/> gives the model's REQUIRES items.</summary>
+    private async Task PrepareAsync(string site, string url, string html, Func<string, string> requires)
+    {
+        var (id, _) = await IndexingHelpers.SaveAsync(fixture, site, url, html);
+        await IndexingHelpers.IndexAsync(fixture, site, id, new CountingEmbedding());
+
+        var extraction = new ScriptedChat(prompt => $$"""{"requires":[{{requires(prompt)}}],"excludes":[],"crossListed":[],"replaces":[],"topics":[]}""");
         await using var db = fixture.CreateContext();
         var models = new TestModels(new CountingEmbedding(), extraction);
         await new GraphExtractor(db, models, Options.Create(new ExtractionOptions { Enabled = true, MaxCostUsd = 1_000_000m }), NullLogger<GraphExtractor>.Instance)
-            .ExtractAsync(new ExtractJob(id, 0, Guid.Empty, Site, _url), default);
+            .ExtractAsync(new ExtractJob(id, 0, Guid.Empty, site, url), default);
         await new GraphBuilder(db, models, NullLogger<GraphBuilder>.Instance).BuildAsync(force: true, default);
     }
 
