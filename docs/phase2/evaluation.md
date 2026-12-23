@@ -85,7 +85,8 @@ Retrieval was measured on all 30 questions, in both modes:
 the free local model: RAG 73% correct, GraphRAG 70%, and all four unanswerable questions refused in
 both modes. The paid run (Claude and the judge) was not made. Instead, `--no-judge` saved the answers,
 Claude Code graded them with the judge's rubric, and `apply-grades` added the verdicts
-([local-model.md](local-model.md#results-on-the-30-questions)).
+([local-model.md](local-model.md#results-on-the-30-questions)). The author checked 10 of the grades by
+hand: 10 of 10 agree.
 
 `raw.jsonl` keeps every request and response: the top 5 chunks with their scores, the full
 answer, and the verdict with its reason. The summary can be recomputed from it.

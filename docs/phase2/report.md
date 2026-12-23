@@ -173,7 +173,8 @@ Share of correct answers:
 | **overall** | 30 | **73%** (+7% partly) | 70% (+7% partly) |
 
 Claude Code graded them with the judge's rubric, with the mode names hidden in the first run. It is
-not the paid judge, and the author's hand check of 10 answers is still open.
+not the paid judge. The author checked 10 GraphRAG answers by hand and agreed with **10 of 10** grades
+(seeing the grades while checking).
 
 **GraphRAG wins multi-source questions and does not win multi-hop.** Overall the modes differ by one
 question, so neither is the winner.

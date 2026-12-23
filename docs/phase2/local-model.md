@@ -51,7 +51,8 @@ Share of **correct** answers:
 
 **Who graded:** Claude Code read each answer with the rubric of the paid judge, with the mode names
 hidden (not fully blind: the run's log had already shown which mode refused which question). It is not
-the paid judge. The author's hand check of 10 answers is still open. Refusals and
+the paid judge. The author checked 10 GraphRAG answers by hand and agreed
+with all 10 grades (seeing the grades while checking). Refusals and
 the unanswerable questions are graded by a fixed rule. The verdicts and reasons are in `grades.csv`
 in each results folder.
 
