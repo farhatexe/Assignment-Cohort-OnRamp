@@ -1,5 +1,5 @@
-using System.Text.RegularExpressions;
 using System.Net;
+using System.Text.RegularExpressions;
 using Scraper.Web.Api;
 
 namespace Scraper.WebTests;

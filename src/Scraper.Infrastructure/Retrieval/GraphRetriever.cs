@@ -309,7 +309,14 @@ public sealed partial class GraphRetriever(ScraperDbContext db, GraphQueries gra
             .Where(c => ids.Contains(c.Id) && c.IsCurrent)
             .Select(c => new
             {
-                c.Id, c.DocumentId, c.DocumentVersion, c.Url, c.SiteKey, c.HeadingPath, c.Ordinal, c.Text,
+                c.Id,
+                c.DocumentId,
+                c.DocumentVersion,
+                c.Url,
+                c.SiteKey,
+                c.HeadingPath,
+                c.Ordinal,
+                c.Text,
                 Title = db.Documents.Where(d => d.Id == c.DocumentId).Select(d => d.Title).FirstOrDefault() ?? string.Empty,
             })
             .ToDictionaryAsync(c => c.Id, ct);
