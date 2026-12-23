@@ -113,6 +113,11 @@ public sealed class ApiClient(HttpClient http, IHttpContextAccessor context)
         {
             throw new ApiException(HttpStatusCode.ServiceUnavailable, "The API is not reachable: " + ex.Message);
         }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // HttpClient's own timeout, not the user leaving the page.
+            throw new ApiException(HttpStatusCode.GatewayTimeout, "The API took too long to answer. Try again; a local model is slow when the PC is busy.");
+        }
 
         await EnsureSuccessAsync(response, ct);
         return response;

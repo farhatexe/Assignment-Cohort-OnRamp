@@ -134,6 +134,15 @@ public sealed class AnswerServiceTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task A_model_that_times_out_is_reported_as_unavailable()
+    {
+        var (site, tag) = await CatalogAsync();
+
+        var ex = await Assert.ThrowsAsync<AnswerUnavailableException>(() => AskAsync($"CS 320 {tag}", site, Script(_ => throw new TaskCanceledException("timeout"))));
+        Assert.Contains("unavailable", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Question_and_schema_are_sent_and_sources_are_numbered_with_their_urls()
     {
         var (site, tag) = await CatalogAsync();

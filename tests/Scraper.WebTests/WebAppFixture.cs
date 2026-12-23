@@ -25,6 +25,9 @@ public sealed class FakeApi : HttpMessageHandler
 
     public void Throw(string route) => _routes[route] = _ => throw new HttpRequestException("connection refused");
 
+    /// <summary>What HttpClient throws when its own timeout passes.</summary>
+    public void TimeOut(string route) => _routes[route] = _ => throw new TaskCanceledException("timeout", new TimeoutException());
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var route = $"{request.Method} {request.RequestUri!.AbsolutePath}";

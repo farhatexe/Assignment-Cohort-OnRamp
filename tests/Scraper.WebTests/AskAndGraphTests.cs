@@ -60,6 +60,18 @@ public sealed class AskAndGraphTests : IDisposable
     }
 
     [Fact]
+    public async Task A_slow_answer_shows_a_message_instead_of_crashing()
+    {
+        _app.Api.TimeOut("POST /ask");
+        var client = await _app.LoginAsync("viewer");
+
+        var response = await WebApp.PostFormAsync(client, "/ask", new() { ["Question"] = "x", ["Mode"] = "graph" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("took too long to answer", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task The_graph_view_searches_draws_the_neighborhood_and_lists_edges_with_their_sources()
     {
         _app.Api.Json("GET /graph/nodes", new GraphSearchResponse(1, [Cs445]));

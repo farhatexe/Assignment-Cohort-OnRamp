@@ -11,7 +11,7 @@ builder.Services.AddHttpClient<ApiClient>(c =>
 {
     var baseUrl = builder.Configuration["Api:BaseUrl"] ?? "http://localhost:8080/";
     c.BaseAddress = new Uri(baseUrl.EndsWith('/') ? baseUrl : baseUrl + "/");
-    c.Timeout = TimeSpan.FromMinutes(6); // an answer: about a minute from Claude, a few minutes from a local model on a CPU
+    c.Timeout = TimeSpan.FromMinutes(12); // an answer: about a minute from Claude, up to 10 from a local model on a busy CPU (the API stops it there)
 });
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

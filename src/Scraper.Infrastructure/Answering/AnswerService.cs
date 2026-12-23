@@ -150,7 +150,7 @@ public sealed partial class AnswerService(HybridSearch search, IModels models, I
             response = await model.CompleteAsync(
                 new ChatRequest(SystemPrompt, prompt, "ask") { JsonSchema = Schema, MaxTokens = 16_000 }, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested) // a model timeout is a cancellation too, but not the caller's
         {
             throw new AnswerUnavailableException($"The answer model is unavailable: {ex.Message}", ex);
         }
