@@ -3,12 +3,14 @@
     "mode": "graph",
     "setting": "small",
     "links": true,
+    "rerank": false,
     "retrievalOnly": true,
-    "startedAt": "2026-12-21T20:39:03+00:00",
-    "finishedAt": "2026-12-21T20:39:05+00:00",
-    "commit": "abbd470",
+    "startedAt": "2026-12-23T08:12:06+00:00",
+    "finishedAt": "2026-12-23T08:12:07+00:00",
+    "commit": "40be5df",
     "judgeModel": null,
-    "judgeCostUsd": 0.0
+    "judgeCostUsd": 0.0,
+    "answerModel": null
   },
   "byCategory": {
     "single_fact": {
@@ -77,5 +79,6 @@
     "falseRefusals": null,
     "errors": 0,
     "vectorDegraded": 0
-  }
+  },
+  "ungraded": 0
 }

@@ -12,7 +12,7 @@ sf10,correct,Gives January IAP 2011.
 ms01,correct,Says both courses cover eigenvalues.
 ms02,correct,Says neither course expects prior programming experience.
 ms03,correct,Gives 4 credits and 24 lecture and 12 tutorial hours.
-ms04,partially_correct,"Lists what each course covers, but then says the sources do not state what they share."
+ms04,partially_correct,"Right about CS 430, but gives only general subject names for 6.5830 and does not say what the two share."
 ms05,correct,Says both cover spectroscopy and gives 3 credits.
 ms06,correct,Says both courses cover clustering.
 mh05,correct,Names STA314H1 with 36 lecture and 12 tutorial hours.
@@ -20,3 +20,4 @@ mh06,incorrect,Gives the term of CS 445 instead of the foundations course CS 345
 mh07,incorrect,Gives prerequisites of CS 320 instead of those of the data structures course CS 165.
 mh08,incorrect,"Names CHEM 113 but not its title, and says the sources do not give its terms."
 ls01,partially_correct,Lists four of the five types; Instructor Insights is missing.
+ls02,correct,Lists all six exclusions.

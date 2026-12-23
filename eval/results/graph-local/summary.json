@@ -5,13 +5,13 @@
     "links": true,
     "rerank": false,
     "retrievalOnly": false,
-    "startedAt": "2026-12-22T16:39:30+00:00",
-    "finishedAt": "2026-12-22T17:35:16+00:00",
-    "commit": "e8a9b26",
+    "startedAt": "2026-12-23T08:12:41+00:00",
+    "finishedAt": "2026-12-23T09:13:45+00:00",
+    "commit": "40be5df",
     "judgeModel": null,
     "judgeCostUsd": 0.0,
     "answerModel": "qwen3.5-4b",
-    "gradedBy": "Claude Code with the judge's rubric, mode hidden (not the paid judge)"
+    "gradedBy": "Claude Code with the judge's rubric (not the paid judge)"
   },
   "byCategory": {
     "single_fact": {
@@ -51,10 +51,10 @@
       "questions": 2,
       "recallAt5": 1.0,
       "completeAt5": 1.0,
-      "correct": 0.0,
+      "correct": 0.5,
       "partiallyCorrect": 0.5,
       "refusalRate": null,
-      "falseRefusals": 1,
+      "falseRefusals": 0,
       "errors": 0,
       "vectorDegraded": 0
     },
@@ -74,10 +74,10 @@
     "questions": 30,
     "recallAt5": 1.0,
     "completeAt5": 1.0,
-    "correct": 0.667,
+    "correct": 0.7,
     "partiallyCorrect": 0.067,
     "refusalRate": 1.0,
-    "falseRefusals": 5,
+    "falseRefusals": 4,
     "errors": 0,
     "vectorDegraded": 0
   },

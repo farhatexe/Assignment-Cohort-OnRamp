@@ -1,6 +1,6 @@
 # Evaluation: GraphRAG (mode `graph`) (retrieval only)
 
-Run 2026-12-21T20:39:05+00:00 on commit `abbd470`. Judge: not run, cost $0.00 (answer costs are in the ModelCalls table).
+Run 2026-12-23T08:12:07+00:00 on commit `40be5df`. Judge: not run, cost $0.00 (answer costs are in the ModelCalls table).
 
 | Category | Questions | Recall@5 | Complete@5 | Correct | Partly correct | Refusal rate | Errors | Vector degraded |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
