@@ -127,7 +127,7 @@ string" gap does not apply.
 | B2 | Categories: 10 single fact, 6 multi-source, 8 multi-hop, 2 listing, 4 unanswerable | Done (M7) |
 | B3 | Runner script calls the API for every question | Done (M7, `eval/run_eval.py`) |
 | B4 | Recall@5 per category | Done: `small` 100%, `large` 92% ([small](../../eval/results/comparison.md), [large](../../eval/results/comparison-large.md), [report.md](report.md#5-evaluation-r5)) |
-| B5 | Answer correctness per category (LLM judge; 10 answers hand-checked, agreement reported) | Done with the free local model: RAG 73% correct, GraphRAG 67%, per category in [local-model.md](local-model.md#results-on-the-30-questions). Graded by Claude Code; the paid judge is built and tested, not run. **Open:** the hand check of 10 answers |
+| B5 | Answer correctness per category (LLM judge; 10 answers hand-checked, agreement reported) | Done with the free local model: RAG 73% correct, GraphRAG 70%, per category in [local-model.md](local-model.md#results-on-the-30-questions). Graded by Claude Code; the paid judge is built and tested, not run. **Open:** the hand check of 10 answers |
 | B6 | Refusal rate on unanswerable questions | Done with the free local model: 4 of 4 refused, in both modes |
 | B7 | Raw results saved so the numbers can be reproduced | Done: `raw.jsonl` for every run in `eval/results/` |
 

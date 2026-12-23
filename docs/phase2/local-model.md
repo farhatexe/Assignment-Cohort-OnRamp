@@ -36,7 +36,8 @@ go to `eval/results/small-local/` and `eval/results/graph-local/`.
 
 ## Results on the 30 questions
 
-Run on 2026-12-22: 60 answers, no errors, about 2 minutes each (16 to 404 seconds), $0.
+Run on 2026-12-22: 60 answers, no errors, about 2 minutes each on an idle PC, $0. On 2026-12-23 the
+GraphRAG questions affected by a fix were asked again ([below](#asked-again-after-a-fix)).
 Share of **correct** answers:
 
 | Category | Questions | RAG | GraphRAG |
@@ -44,9 +45,9 @@ Share of **correct** answers:
 | single fact | 10 | 100% | 100% |
 | multi-source | 6 | 50% (+33% partly) | **83%** (+17% partly) |
 | multi-hop | 8 | **38%** | 12% |
-| listing | 2 | **100%** | 0% (+50% partly) |
+| listing | 2 | **100%** | 50% (+50% partly) |
 | unanswerable (refused, as it should be) | 4 | 100% | 100% |
-| **overall** | 30 | **73%** (+7% partly) | 67% (+7% partly) |
+| **overall** | 30 | **73%** (+7% partly) | 70% (+7% partly) |
 
 **Who graded:** Claude Code read each answer with the rubric of the paid judge, with the mode names
 hidden (not fully blind: the run's log had already shown which mode refused which question). It is not
@@ -58,9 +59,18 @@ in each results folder.
   questions without an answer.
 - **Weak at two steps:** multi-hop questions fail in both modes, mostly with "The sources do not
   say", even when the needed passages are in front of the model.
-- The two modes differ by two questions out of 30, and that is too few to call a winner.
+- The two modes differ by one question out of 30: neither is the winner overall.
 
 Why GraphRAG does not win here: [rag-vs-graphrag.md](rag-vs-graphrag.md#graded-answers).
+
+### Asked again after a fix
+
+The first run showed that graph mode left out part of long course pages (ls02), and that was fixed.
+- **15 GraphRAG questions** then got different sources, and were asked again.
+- **13 answers were kept:** the model would see exactly the same input. Two more such questions (sf02,
+  mh04) were asked again as a control, and both answers came back word for word the same.
+- **Result:** ls02 went from wrong to correct, so GraphRAG went from 67% to 70%. No verdict got worse,
+  though ms04 became less detailed. The new answers were graded knowing they were GraphRAG's.
 
 An earlier trial taught one thing: on an overloaded PC the embedding server missed its 10-second
 limit, search used keywords only, and sf01 was refused. That is why the limit is now a setting.

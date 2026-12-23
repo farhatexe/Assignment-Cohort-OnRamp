@@ -168,21 +168,22 @@ Share of correct answers:
 | single fact | 10 | 100% | 100% |
 | multi-source | 6 | 50% (+33% partly) | **83%** (+17% partly) |
 | multi-hop | 8 | **38%** | 12% |
-| listing | 2 | **100%** | 0% (+50% partly) |
+| listing | 2 | **100%** | 50% (+50% partly) |
 | unanswerable (refused, as it should be) | 4 | 100% | 100% |
-| **overall** | 30 | **73%** (+7% partly) | 67% (+7% partly) |
+| **overall** | 30 | **73%** (+7% partly) | 70% (+7% partly) |
 
-Claude Code graded them with the judge's rubric, with the mode names hidden. It is not the paid
-judge, and the author's hand check of 10 answers is still open.
+Claude Code graded them with the judge's rubric, with the mode names hidden in the first run. It is
+not the paid judge, and the author's hand check of 10 answers is still open.
 
-**GraphRAG wins multi-source questions and does not win multi-hop.** Overall the modes differ by two
-questions, too few to call a winner.
+**GraphRAG wins multi-source questions and does not win multi-hop.** Overall the modes differ by one
+question, so neither is the winner.
 - **RAG's failures come from search:** for 7 of its 8, a needed passage was not found.
-- **GraphRAG's come mostly from the small model:** for 6 of its 10, every needed passage was there.
-- **Complete@5 counts pages, not passages.** In the other 4, GraphRAG had the right page but not the
-  passage. By passage, GraphRAG found everything for 22 of 26 questions and RAG for 19.
-- Those 4 need the `REQUIRES` relations of the model extraction (three CSU questions), or every
-  chunk of a course's page (one).
+- **GraphRAG's come mostly from the small model:** for 6 of its 9, every needed passage was there.
+- **Complete@5 counts pages, not passages.** In the other 3, GraphRAG had the right page but not the
+  passage. By passage, GraphRAG found everything for 23 of 26 questions and RAG for 19.
+- Those 3 are Colorado State questions that need the `REQUIRES` relations of the model extraction.
+- **One miss was fixed** (ls02): graph mode left out part of long course pages. GraphRAG went from
+  67% to 70%, on a question we had already seen.
 
 Details: [rag-vs-graphrag.md](rag-vs-graphrag.md), [link-edges.md](link-edges.md).
 

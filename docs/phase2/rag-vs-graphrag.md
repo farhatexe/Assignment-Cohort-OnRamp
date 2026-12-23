@@ -26,7 +26,8 @@ Files: `eval/results/{small,large,graph}/`. The tables are
 [comparison-large.md](../../eval/results/comparison-large.md).
 
 GraphRAG is shown twice: as M14 left it, and with M15's link edges and ranking
-([link-edges.md](link-edges.md)). The committed `eval/results/graph/` is the M15 run.
+([link-edges.md](link-edges.md)). The committed `eval/results/graph/` was run again
+on 2026-12-23, after a fix; its scores are the same as in M15.
 
 | Category | Questions | Recall@5 RAG small | Recall@5 RAG large | Recall@5 GraphRAG | Complete@5 RAG small | Complete@5 RAG large | Complete@5 GraphRAG (M14) | Complete@5 GraphRAG (M15) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -75,31 +76,31 @@ one-hop neighborhood is dozens of courses, and they crowd out better chunks. Re-
 
 ## Graded answers
 
-Free local model (Qwen3.5 4B), 30 questions in each mode, run on 2026-12-22. Share of **correct**
-answers:
+Free local model (Qwen3.5 4B), 30 questions in each mode, run on 2026-12-22 and 23. Share of
+**correct** answers:
 
 | Category | Questions | RAG | GraphRAG |
 |---|---:|---:|---:|
 | single fact | 10 | 100% | 100% |
 | multi-source | 6 | 50% (+33% partly) | **83%** (+17% partly) |
 | multi-hop | 8 | **38%** | 12% |
-| listing | 2 | **100%** | 0% (+50% partly) |
+| listing | 2 | **100%** | 50% (+50% partly) |
 | unanswerable (refused, as it should be) | 4 | 100% | 100% |
-| **overall** | 30 | **73%** (+7% partly) | 67% (+7% partly) |
+| **overall** | 30 | **73%** (+7% partly) | 70% (+7% partly) |
 
 Files: `eval/results/small-local/` and `graph-local/`, side by side in
 [comparison-local.md](../../eval/results/comparison-local.md). Who graded and how:
 [local-model.md](local-model.md#results-on-the-30-questions).
 
-**GraphRAG wins multi-source and does not win multi-hop.** Overall the two differ by two questions,
-too few to call a winner. To see why, we checked whether the passages holding the answer were
+**GraphRAG wins multi-source and does not win multi-hop.** Overall the two differ by one question,
+so neither is the winner. To see why, we checked whether the passages holding the answer were
 among the sources the model was shown:
 
 | | RAG | GraphRAG |
 |---|---:|---:|
-| Every needed passage shown | 19 of 26 | **22 of 26** |
-| Correct when it was | 18 of 19 | 16 of 22 |
-| Not fully correct: a passage was missing | 7 | 4 |
+| Every needed passage shown | 19 of 26 | **23 of 26** |
+| Correct when it was | 18 of 19 | 17 of 23 |
+| Not fully correct: a passage was missing | 7 | 3 |
 | Not fully correct: the model missed it | 1 | 6 |
 
 - **RAG fails in the search.** With the right passages it almost always answers correctly.
@@ -107,18 +108,23 @@ among the sources the model was shown:
   there and the model still said "The sources do not say". RAG answered mh04 correctly from the same
   two pages. A likely reason is the longer prompt: graph mode adds up to 40 facts, most of them links
   that "do not say why". We did not test that.
-- **Complete@5 hides four GraphRAG misses.** It counts pages, not passages:
+- **Complete@5 hides three GraphRAG misses.** It counts pages, not passages:
 
 | Question | Page found | Passage missing | Why |
 |---|---|---|---|
 | mh06, mh07, mh08 | The CSU subject page | The record of the second course (CS 345, CS 165, CHEM 113) | One CSU page holds a whole subject, and CSU has no course links. The step needs `REQUIRES`, which only the model extraction gives |
-| ls02 | CSC311H1's page | Its "Exclusion" paragraph | That page is two chunks. Graph mode shows only the one that holds the course's record |
 
-So GraphRAG's 100% Complete@5 means "right page". Counted by passage it is 22 of 26 (85%), against
+So GraphRAG's 100% Complete@5 means "right page". Counted by passage it is 23 of 26 (88%), against
 19 of 26 (73%) for RAG. These counts use every source shown (up to 8), not just the top 5.
 
-**What would help:** the model extraction for CSU's requirements, all chunks of a named course's
-page, fewer link facts in the prompt, and a stronger answer model. None of these is measured.
+**One miss was fixed.** In the first run GraphRAG also missed ls02 (67% overall). CSC311H1's page is
+two chunks, and graph mode showed only the one with the course's record, not its "Exclusion"
+paragraph. It now shows every chunk of a named course's page, and ls02 is correct. The fix was made
+after seeing this question, so do not count it as a gain on new questions
+([what was asked again](local-model.md#asked-again-after-a-fix)).
+
+**What would help:** the model extraction for CSU's requirements, fewer link facts in the prompt, and
+a stronger answer model. None of these is measured.
 
 ## Not run (paid)
 

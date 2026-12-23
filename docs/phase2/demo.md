@@ -150,7 +150,7 @@ Open [rag-vs-graphrag.md](rag-vs-graphrag.md):
 - the per-category table;
 - Complete@5 overall: 69% for RAG, 100% for GraphRAG after M15;
 - the three failures examined, and what fixed them;
-- the graded answers of the free local model: RAG 73% correct, GraphRAG 67%, every unanswerable
+- the graded answers of the free local model: RAG 73% correct, GraphRAG 70%, every unanswerable
   question refused, and why GraphRAG does not win multi-hop;
 - what was not measured, and why: answers by Claude and the paid judge, because no paid run was made;
 - the total cost from `GET /ai/usage` (every model call, by role and model).

@@ -28,7 +28,7 @@ Swagger ┘     │                └─ worker N ─┘
 citations to the source pages. A knowledge graph of courses and their prerequisites, extracted
 by an LLM, answers multi-hop questions; hybrid search (keywords + vectors) is the baseline it is
 compared with. All features are built and tested. No paid model run was made (total cost $0), so
-the 30 evaluation questions were answered by a free local model: RAG 73% correct, GraphRAG 67%. The
+the 30 evaluation questions were answered by a free local model: RAG 73% correct, GraphRAG 70%. The
 report explains the results and lists what was not measured.
 **Report: [docs/phase2/report.pdf](docs/phase2/report.pdf)** ([source](docs/phase2/report.md)) ·
 architecture: [docs/phase2/architecture.md](docs/phase2/architecture.md) ·
