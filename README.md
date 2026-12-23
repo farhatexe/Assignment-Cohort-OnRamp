@@ -141,6 +141,8 @@ Copy `.env.example` to `.env` to override any default. The file is git-ignored.
 
 A value in `.env` always wins over a generated one. Databases and RabbitMQ read their password only
 when their volume is first created. After you change one of those passwords, run `docker compose down -v`.
+**This deletes all data**: the crawled pages, the Phase 2 index and the knowledge graph. The web logins
+(`ADMIN_PASSWORD`, `VIEWER_PASSWORD`) do not need it: restart the stack.
 
 ### Application settings
 
@@ -306,7 +308,7 @@ samples/                  sample export: cleaned documents as JSON Lines
 
 | Problem | Fix |
 |---|---|
-| A login fails after you changed a password in `.env` | The database or RabbitMQ kept the old one. Run `docker compose down -v` and start again. |
+| A database or RabbitMQ login fails after you changed its password in `.env` | It kept the old one. Put the old password back, or run `docker compose down -v` and start again (**this deletes all data**, Phase 2 included). |
 | SQL Server container restarts or exits with code 137 | Docker is out of memory. Give Docker at least 6 GB. |
 | `testsite-js` jobs fail with "Browser service not reachable" | Check the `browser` container with `docker compose ps browser`. Jobs retry with backoff and recover when it is back. |
 | The dashboard shows 0 workers | Check `docker compose logs worker`. Workers wait and retry until RabbitMQ accepts them. |
