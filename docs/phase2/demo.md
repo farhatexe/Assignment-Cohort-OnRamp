@@ -13,12 +13,15 @@ indexed data.
 ## Before recording (not part of the 10 minutes)
 
 1. **Choose the answer model.**
-   - **Free (no key):** the local model. An answer takes about 2 minutes on a laptop CPU, sometimes more, so cut the
-     waiting time out of the video, and close other programs first.
+   - **Free (no key):** the local model. An answer takes 1 to 4 minutes on a laptop CPU, so cut the
+     waiting time out of the video. Close Chrome and other heavy programs first: with the PC busy,
+     one answer took more than 6 minutes.
    - **Paid:** Claude Opus 5.5, about ten questions for under $1. The key goes in `.env` only:
      `ANTHROPIC_API_KEY=...`.
-2. **Try every question once before recording.** The local model answered the Phase 2 questions below
-   as described in the evaluation run ([local-model.md](local-model.md#results-on-the-30-questions)).
+2. **Try every question once before recording.** On 2026-12-23 the local model answered every
+   question below as described, asked through the web pages.
+   Asking the same question twice in a row makes the second answer faster (about 1 minute): the model
+   still has the prompt in memory.
    Keep to them: it misses most other multi-hop questions. If it misses one, show the sources and the
    graph facts it was given, and say so.
 3. Start the stack. With the free model:
@@ -102,13 +105,16 @@ Mode **GraphRAG**:
 > for machine learning. What are that STA course's hours?
 
 Show:
-- the seed CSC311H1: the question never gives the second course's code;
+- the seeds, CSC311H1 and the STA department: the question never gives the second course's code;
 - the fact that links CSC311H1 and STA314H1, from Phase 1's links (the model extraction, which was
   not run, would add *EXCLUDES*);
-- the answer, citing STA314H1's page: 36 lecture and 12 tutorial hours;
+- the answer, citing STA314H1's page: 36 lecture and 12 tutorial hours (the line under it may say
+  that the citation check removed one claim: that is the check working);
 - the small subgraph drawn under the answer.
 
 ## 5. A question the pages cannot answer (5:00 – 5:45)
+
+Either mode:
 
 > How much is the tuition fee for CSC311H1 at the University of Toronto?
 
@@ -168,6 +174,7 @@ Open [rag-vs-graphrag.md](rag-vs-graphrag.md):
 | Problem | Fix |
 |---|---|
 | An answer says *Fake answer* | The stack runs the free fake. Start it with the local model or Claude (step 3 above). |
+| *The API took too long to answer* | The PC is busy. Close other programs and ask again. |
 | The opening-hours answer still says 18:00 | The index job has not run yet. Check `GET /index/status`, then ask again. |
 | The graph view does not draw | Reload the page. The edge table under the drawing still lists everything ([ui.md](ui.md)). |
 | Graph mode finds no seed | Name the course by its code, for example "CSC311H1". |
